@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>RE4 RPG - Pueblo GLB | Primera persona</title>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent;}
+        body{background:#050508;overflow:hidden;font-family:'Segoe UI',system-ui;touch-action:none;}
+        canvas{width:100%!important;height:100%!important;outline:none;touch-action:none;}
+
+        .health-circle-wrap{position:fixed;top:14px;right:14px;z-index:260;width:96px;height:96px;pointer-events:none;}
+        .health-circle-svg{width:100%;height:100%;transform:rotate(-90deg);display:block;}
+        .health-circle-bg{fill:none;stroke:rgba(30,10,10,0.85);stroke-width:9;}
+        .health-circle-fill{fill:none;stroke:url(#hpGrad);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset 0.2s;filter:drop-shadow(0 0 4px rgba(231,76,60,0.7));}
+        .health-circle-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;}
+        .health-circle-label{font-size:8px;letter-spacing:2px;color:#e0b84c;text-shadow:0 1px 2px #000;font-weight:bold;margin-bottom:1px;}
+        .health-circle-ammo{font-size:17px;font-weight:bold;color:#f7d86c;text-shadow:0 1px 3px #000;line-height:1;}
+        .health-circle-ammo small{font-size:8px;color:#c8aa4e;font-weight:normal;}
+
+        .sidebar-menu{position:fixed;top:14px;right:120px;z-index:270;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;}
+        .sidebar-top-row{display:flex;gap:8px;align-items:center;pointer-events:none;}
+        .zoom-btn,.menu-toggle-btn{background:rgba(30,25,45,0.55);border:1px solid rgba(200,170,78,0.7);width:34px;height:34px;border-radius:30px;display:flex;align-items:center;justify-content:center;font-size:15px;color:#f7d86c;cursor:pointer;box-shadow:0 2px 8px black;pointer-events:auto;font-weight:bold;}
+        .sidebar-panel{display:flex;flex-direction:column;gap:8px;background:rgba(14,10,24,0.82);border:1px solid rgba(200,170,110,0.7);border-radius:16px;padding:10px 12px;transform:translateX(120%);opacity:0;transition:transform 0.22s,opacity 0.18s;pointer-events:auto;}
+        .sidebar-panel.open{transform:translateX(0);opacity:1;}
+        .hud-btn{background:rgba(44,36,24,0.7);border:1px solid rgba(200,170,110,0.7);width:34px;height:34px;border-radius:50%;font-size:11px;cursor:pointer;color:#f0d89e;display:flex;align-items:center;justify-content:center;pointer-events:auto;font-weight:bold;}
+        .character-selector{display:flex;gap:6px;margin-top:4px;justify-content:center;}
+        .char-btn{background:rgba(42,36,24,0.8);border:1px solid rgba(184,154,106,0.8);padding:4px 8px;border-radius:24px;font-size:11px;color:#f7d86c;cursor:pointer;text-align:center;font-weight:bold;pointer-events:auto;}
+        .char-btn.active{background:#c8aa4e;color:#1a1508;border-color:#ffdf99;}
+
+        .joystick-area{position:fixed;bottom:20px;left:20px;width:130px;height:130px;z-index:300;touch-action:none;pointer-events:auto;}
+        .joystick-base{position:absolute;inset:0;background:rgba(10,10,20,0.45);border-radius:50%;border:2px solid rgba(210,180,100,0.45);pointer-events:none;}
+        .joystick-knob{position:absolute;width:54px;height:54px;background:radial-gradient(circle at 35% 35%,rgba(203,184,110,0.9),rgba(122,92,46,0.9));border-radius:50%;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 8px rgba(255,217,102,0.8);pointer-events:none;border:1px solid rgba(239,205,126,0.8);}
+
+        .action-buttons{position:fixed;bottom:20px;right:20px;z-index:250;display:flex;gap:10px;align-items:center;pointer-events:none;}
+        .action-btn{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;letter-spacing:0.5px;cursor:pointer;box-shadow:0 2px 16px rgba(0,0,0,0.5);border:2px solid rgba(255,255,200,0.55);pointer-events:auto;backdrop-filter:blur(4px);}
+        .action-btn:active{transform:scale(0.92);}
+        .btn-aim{background:rgba(150,20,20,0.55);border-color:rgba(255,64,64,0.7);color:#fff;}
+        .btn-aim.active{background:rgba(255,40,40,0.7);box-shadow:0 0 22px #ff2020;}
+        .btn-fire-right{background:rgba(220,80,10,0.55);border-color:rgba(255,96,32,0.7);color:#fff;}
+        .btn-reload{background:rgba(200,170,40,0.55);border-color:rgba(255,220,80,0.7);color:#fff;}
+        .btn-knife{background:rgba(90,110,140,0.6);border-color:rgba(180,210,255,0.7);color:#fff;}
+
+        .map-overlay{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:340px;height:340px;background:rgba(0,0,0,0.82);border:2px solid rgba(255,200,80,0.55);border-radius:12px;z-index:500;display:none;flex-direction:column;pointer-events:auto;}
+        .map-header{padding:6px;text-align:center;color:rgba(255,210,80,0.8);font-weight:bold;font-size:11px;letter-spacing:3px;text-transform:uppercase;border-bottom:1px solid rgba(255,200,80,0.2);}
+        .map-canvas-container{flex:1;padding:8px;}
+        canvas#miniMapCanvas{width:100%;height:100%;background:transparent;border-radius:6px;display:block;}
+        .map-close{position:absolute;top:-10px;right:-10px;width:26px;height:26px;background:rgba(100,30,10,0.9);border-radius:50%;text-align:center;line-height:24px;font-size:12px;font-weight:bold;color:rgba(255,200,100,0.9);cursor:pointer;border:1px solid rgba(255,180,60,0.5);}
+
+        .death-screen{position:fixed;inset:0;background:#0a0000dd;z-index:1000;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#e0b84c;font-size:32px;backdrop-filter:blur(10px);gap:20px;font-weight:bold;pointer-events:auto;}
+        .restart-btn{background:#a5652a;border:none;padding:12px 32px;font-size:24px;border-radius:60px;color:white;cursor:pointer;}
+
+        .pickup-toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:600;font-size:20px;font-weight:bold;color:#ffe680;text-shadow:0 2px 8px #000,0 0 18px #a06000;background:rgba(20,12,4,0.75);border:1px solid #c8aa4e;border-radius:12px;padding:10px 24px;pointer-events:none;opacity:0;transition:opacity 0.25s;}
+        .pickup-toast.show{opacity:1;}
+
+        .inventory-overlay{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:700;display:none;flex-direction:column;gap:10px;background:rgba(10,8,6,0.92);border:2px solid #b89a6a;border-radius:12px;padding:14px;pointer-events:auto;box-shadow:0 0 40px rgba(0,0,0,0.9);}
+        .inv-title{color:#f7d86c;font-weight:bold;font-size:13px;letter-spacing:2px;text-align:center;}
+        .inv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+        .inv-slot{width:64px;height:64px;background:rgba(30,24,16,0.9);border:1px solid #6a5a3a;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#e0c88a;font-size:10px;cursor:pointer;position:relative;}
+        .inv-slot.filled{border-color:#c8aa4e;background:rgba(50,40,20,0.95);}
+        .inv-slot .inv-icon{font-size:10px;font-weight:bold;color:#ffd966;}
+        .inv-slot .inv-count{position:absolute;bottom:2px;right:5px;font-size:11px;color:#fff;font-weight:bold;}
+        .inv-hint{color:#aaa;font-size:11px;text-align:center;}
+        .inv-close{position:absolute;top:-10px;right:-10px;width:26px;height:26px;background:rgba(100,30,10,0.9);border-radius:50%;text-align:center;line-height:24px;font-size:12px;font-weight:bold;color:rgba(255,200,100,0.9);cursor:pointer;border:1px solid rgba(255,180,60,0.5);}
+        .hide{display:none;}
+
+        @media (max-width:700px){
+            .health-circle-wrap{width:78px;height:78px;top:10px;right:10px;}
+            .health-circle-ammo{font-size:14px;}
+            .health-circle-label{font-size:7px;}
+            .sidebar-menu{right:96px;top:10px;}
+            .action-btn{width:46px;height:46px;font-size:10px;}
+            .joystick-area{width:110px;height:110px;}
+            .joystick-knob{width:44px;height:44px;}
+            .hud-btn{width:30px;height:30px;font-size:10px;}
+            .zoom-btn,.menu-toggle-btn{width:30px;height:30px;font-size:13px;}
+            .char-btn{font-size:10px;padding:2px 6px;}
+            .pickup-toast{font-size:16px;padding:8px 18px;}
+            .inv-slot{width:52px;height:52px;}
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="health-circle-wrap">
+        <svg class="health-circle-svg" viewBox="0 0 96 96">
+            <defs>
+                <linearGradient id="hpGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#e74c3c"/>
+                    <stop offset="100%" stop-color="#c0392b"/>
+                </linearGradient>
+            </defs>
+            <circle class="health-circle-bg" cx="48" cy="48" r="40"/>
+            <circle class="health-circle-fill" id="health-circle-fill" cx="48" cy="48" r="40"
+                    stroke-dasharray="251.33" stroke-dashoffset="0"/>
+        </svg>
+        <div class="health-circle-center">
+            <div class="health-circle-label">VIDA</div>
+            <div class="health-circle-ammo" id="ammo-counter">12<small> balas</small></div>
+        </div>
+    </div>
+    <div class="pickup-toast" id="pickup-toast"></div>
+
+    <div class="sidebar-menu" id="sidebar-menu">
+        <div class="sidebar-top-row">
+            <div class="zoom-btn" id="zoom-in-btn">+</div>
+            <div class="zoom-btn" id="zoom-out-btn">−</div>
+            <div class="menu-toggle-btn" id="menu-toggle-btn">☰</div>
+        </div>
+        <div class="sidebar-panel" id="sidebar-panel">
+            <div class="character-selector">
+                <div id="char-paladin" class="char-btn active">FPS</div>
+                <div id="cam-toggle-btn" class="char-btn">AIM</div>
+            </div>
+            <button class="hud-btn" id="inventory-btn" title="Inventario">INV</button>
+            <button class="hud-btn" id="menu-btn" title="Menú">MENU</button>
+            <button class="hud-btn" id="map-btn" title="Mapa">MAP</button>
+        </div>
+    </div>
+
+    <div class="joystick-area" id="joystick-area"><div class="joystick-base"></div><div class="joystick-knob" id="joystick-knob"></div></div>
+
+    <div class="action-buttons">
+        <div class="action-btn btn-knife" id="knife-btn">CUCHI</div>
+        <div class="action-btn btn-aim" id="aim-btn">AIM</div>
+        <div class="action-btn btn-reload" id="reload-btn">RELOAD</div>
+        <div class="action-btn btn-fire-right" id="fire-btn">FIRE</div>
+    </div>
+
+    <div id="mapOverlay" class="map-overlay">
+        <div class="map-header" id="map-header-title">— PUEBLO —</div>
+        <div class="map-canvas-container"><canvas id="miniMapCanvas" width="310" height="310"></canvas></div>
+        <div class="map-close" id="closeMapBtn">X</div>
+    </div>
+
+    <div id="inventoryOverlay" class="inventory-overlay">
+        <div class="inv-title">INVENTARIO</div>
+        <div class="inv-grid" id="inv-grid"></div>
+        <div class="inv-hint">Toca una planta para usarla (3 = salud completa)</div>
+        <div class="inv-close" id="closeInvBtn">X</div>
+    </div>
+
+    <div class="death-screen hide" id="death-overlay"><div>HAS MUERTO</div><button class="restart-btn" id="restart-btn">REINICIAR</button></div>
+
+    <script>
+        (function(){
+            const canvas = document.getElementById('gameCanvas');
+            const engine = new BABYLON.Engine(canvas, true);
+            const scene = new BABYLON.Scene(engine);
+
+            scene.clearColor = new BABYLON.Color4(0.42, 0.46, 0.52, 1);
+            scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
+            scene.fogStart = 18;
+            scene.fogEnd = 85;
+            scene.fogColor = new BABYLON.Color3(0.42, 0.46, 0.52);
+
+            function makeCloudSkyTexture(){
+                const c = document.createElement('canvas');
+                c.width = 1024; c.height = 512;
+                const ctx = c.getContext('2d');
+                const g = ctx.createLinearGradient(0, 0, 0, 512);
+                g.addColorStop(0, '#5a6472');
+                g.addColorStop(0.45, '#7a8492');
+                g.addColorStop(1, '#9aa4b0');
+                ctx.fillStyle = g;
+                ctx.fillRect(0, 0, 1024, 512);
+                for(let i=0;i<160;i++){
+                    const x = Math.random()*1024;
+                    const y = Math.random()*300;
+                    const r = 30 + Math.random()*90;
+                    const alpha = 0.10 + Math.random()*0.22;
+                    const cg = ctx.createRadialGradient(x, y, 0, x, y, r);
+                    cg.addColorStop(0, `rgba(220,225,232,${alpha})`);
+                    cg.addColorStop(1, 'rgba(220,225,232,0)');
+                    ctx.fillStyle = cg;
+                    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+                }
+                for(let i=0;i<60;i++){
+                    const x = Math.random()*1024;
+                    const y = 200 + Math.random()*250;
+                    const r = 40 + Math.random()*110;
+                    const alpha = 0.08 + Math.random()*0.15;
+                    const cg = ctx.createRadialGradient(x, y, 0, x, y, r);
+                    cg.addColorStop(0, `rgba(70,78,90,${alpha})`);
+                    cg.addColorStop(1, 'rgba(70,78,90,0)');
+                    ctx.fillStyle = cg;
+                    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+                }
+                const tex = new BABYLON.DynamicTexture('skyTex', {width:1024, height:512}, scene, false);
+                tex.getContext().drawImage(c, 0, 0);
+                tex.update();
+                return tex;
+            }
+            const skyDome = BABYLON.MeshBuilder.CreateSphere('skyDome', {diameter: 400, segments: 16, sideOrientation: BABYLON.Mesh.BACKSIDE}, scene);
+            const skyMat = new BABYLON.StandardMaterial('skyMat', scene);
+            skyMat.diffuseTexture = makeCloudSkyTexture();
+            skyMat.emissiveTexture = skyMat.diffuseTexture;
+            skyMat.disableLighting = true;
+            skyMat.backFaceCulling = false;
+            skyDome.material = skyMat;
+
+            const ambLight = new BABYLON.HemisphericLight('amb', new BABYLON.Vector3(0, 1, 0), scene);
+            ambLight.intensity = 0.55;
+            ambLight.diffuse = new BABYLON.Color3(0.75, 0.80, 0.88);
+            ambLight.groundColor = new BABYLON.Color3(0.30, 0.28, 0.26);
+
+            const dirLight = new BABYLON.DirectionalLight('dir', new BABYLON.Vector3(-0.7, -1.1, -0.6), scene);
+            dirLight.intensity = 0.9;
+            dirLight.position = new BABYLON.Vector3(25, 40, 20);
+            dirLight.diffuse = new BABYLON.Color3(0.85, 0.90, 1.0);
+            dirLight.specular = new BABYLON.Color3(0.15, 0.18, 0.22);
+
+            const shadowGen = new BABYLON.ShadowGenerator(1024, dirLight);
+            shadowGen.useBlurExponentialShadowMap = true;
+            shadowGen.blurKernel = 6;
+            shadowGen.bias = 0.0005;
+
+            // ===== CÁMARA EN PRIMERA PERSONA =====
+            const cam = new BABYLON.FreeCamera('cam', new BABYLON.Vector3(0, 1.7, 0), scene);
+            cam.checkCollisions = true;
+            cam.applyGravity = true;
+            cam.ellipsoid = new BABYLON.Vector3(0.45, 0.85, 0.45);
+            cam.ellipsoidOffset = new BABYLON.Vector3(0, 0.85, 0);
+            cam.minZ = 0.1;
+            cam.speed = 0; // Movimiento manual
+            cam.angularSensibility = 0; // No usar controles por defecto del FreeCamera
+            cam.inertia = 0;
+            scene.activeCamera = cam;
+
+            let player = cam; // El jugador ES la cámara
+            let playerVisualRoot = null;
+
+            let playerHealth = 100, maxHealth = 100;
+            let baseDamage = 24, armor = 5, gold = 0;
+            let ammo = 12;
+            let gameActive = true;
+            let enemies = [], pickups = [];
+            let currentMapData = null;
+
+            let joystickActive = false;
+            let joystickVector = {x:0, y:0};
+            let keyState = {ArrowUp:false,ArrowDown:false,ArrowLeft:false,ArrowRight:false,w:false,s:false,a:false,d:false};
+            let moveSpeed = 6.5;
+
+            let camAzimuth = Math.PI * 0.25;  // Yaw
+            let camPitch = 0.0;                // Pitch
+            const PITCH_MIN = -1.2, PITCH_MAX = 1.2;
+
+            let laserLine = null, laserDot = null;
+            let isPlayingCombo = false;
+
+            const INV_SIZE = 8;
+            let inventory = new Array(INV_SIZE).fill(null);
+
+            // ===== ARMA EN PRIMERA PERSONA (VIEWMODEL) =====
+            let viewmodelRoot = null;
+            let viewmodelMesh = null;
+            let viewmodelLoaded = false;
+
+            function tryLoadViewmodel(){
+                viewmodelRoot = new BABYLON.TransformNode('viewmodel_root', scene);
+                viewmodelRoot.parent = cam;
+                // Posición típica de escopeta en FPS: abajo derecha
+                viewmodelRoot.position.set(0.35, -0.35, 0.9);
+                viewmodelRoot.rotation.set(0, 0, 0);
+
+                BABYLON.SceneLoader.ImportMesh('', '', 'escopeta.glb', scene, (meshes) => {
+                    if(!viewmodelRoot){ meshes.forEach(m => m.dispose()); return; }
+                    meshes.forEach(m => {
+                        m.parent = viewmodelRoot;
+                        m.isPickable = false;
+                        m.checkCollisions = false;
+                    });
+                    viewmodelMesh = meshes[0];
+                    viewmodelLoaded = true;
+                    // Ajuste de escala (prueba y error)
+                    viewmodelRoot.scaling.setAll(0.5);
+                    console.log('Viewmodel escopeta.glb cargado');
+                }, null, (err) => {
+                    console.warn('No se pudo cargar escopeta.glb (viewmodel). Se omite.', err);
+                    viewmodelLoaded = false;
+                });
+            }
+
+            // ===== PLANTILLA ZOMBI =====
+            let zombieTemplate = null;
+            let zombieTemplateReady = false;
+
+            function preloadZombieTemplate(callback){
+                BABYLON.SceneLoader.ImportMesh('', '', 'ZombieWalk.glb', scene, (meshes, _ps, _sk, animationGroups) => {
+                    const tempRoot = new BABYLON.TransformNode('zombie_template_root', scene);
+                    meshes.forEach(m => { m.parent = tempRoot; m.isPickable = false; m.checkCollisions = false; });
+
+                    let minY = Infinity, maxY = -Infinity;
+                    meshes.forEach(m => {
+                        if(m.getBoundingInfo){
+                            try {
+                                const bi = m.getBoundingInfo();
+                                if(bi.boundingBox.minimum.y < minY) minY = bi.boundingBox.minimum.y;
+                                if(bi.boundingBox.maximum.y > maxY) maxY = bi.boundingBox.maximum.y;
+                            } catch(e){}
+                        }
+                    });
+
+                    const targetHeight = 2.5;
+                    let scale = 0.5;
+                    let yOffset = 0;
+                    if(isFinite(minY) && isFinite(maxY) && (maxY - minY) > 0.01){
+                        scale = targetHeight / (maxY - minY);
+                        yOffset = -minY * scale;
+                    }
+
+                    const animNames = (animationGroups || []).map(a => a.name);
+                    console.log('ZombieWalk.glb animaciones:', animNames);
+
+                    if(animationGroups){
+                        animationGroups.forEach(ag => { try{ ag.stop(); }catch(e){} });
+                    }
+                    tempRoot.setEnabled(false);
+
+                    zombieTemplate = {
+                        root: tempRoot,
+                        meshes: meshes.slice(),
+                        animationGroups: animationGroups || [],
+                        scale,
+                        yOffset,
+                        animNames
+                    };
+                    zombieTemplateReady = true;
+                    console.log('ZombieWalk.glb cargado. Escala:', scale.toFixed(3));
+                    if(callback) callback(true);
+                }, null, (err) => {
+                    console.error('No se pudo cargar ZombieWalk.glb:', err);
+                    if(callback) callback(false);
+                });
+            }
+
+            function instantiateZombie(){
+                if(!zombieTemplateReady || !zombieTemplate) return null;
+
+                const root = new BABYLON.TransformNode('zombie_enemy_root', scene);
+                const clones = [];
+
+                zombieTemplate.meshes.forEach(srcMesh => {
+                    const clone = srcMesh.clone('zc_' + srcMesh.name, root, true);
+                    if(clone){
+                        clone.isPickable = true;
+                        clone.checkCollisions = false;
+                        shadowGen.addShadowCaster(clone);
+                        clones.push(clone);
+                    }
+                });
+
+                const clonedGroups = [];
+                zombieTemplate.animationGroups.forEach(ag => {
+                    try {
+                        const cloned = ag.clone('zag_' + ag.name, (oldTarget) => {
+                            const idx = zombieTemplate.meshes.indexOf(oldTarget);
+                            if(idx >= 0 && clones[idx]) return clones[idx];
+                            return oldTarget;
+                        });
+                        clonedGroups.push(cloned);
+                    } catch(e){ console.warn('No se pudo clonar animación', ag.name, e); }
+                });
+
+                root.scaling.setAll(zombieTemplate.scale);
+                root.position.y = zombieTemplate.yOffset;
+
+                return { root, clones, animationGroups: clonedGroups };
+            }
+
+            function tagEnemyMeshes(enemyData){
+                if(enemyData.clones){
+                    enemyData.clones.forEach(m => {
+                        if(m) m.metadata = { enemyRef: enemyData };
+                    });
+                }
+                if(enemyData.mesh) enemyData.mesh.metadata = { enemyRef: enemyData };
+            }
+
+            function isEnemyMesh(mesh){
+                if(!mesh) return null;
+                if(mesh.metadata && mesh.metadata.enemyRef) return mesh.metadata.enemyRef;
+                let p = mesh.parent;
+                let depth = 0;
+                while(p && depth < 12){
+                    if(p.metadata && p.metadata.enemyRef) return p.metadata.enemyRef;
+                    p = p.parent;
+                    depth++;
+                }
+                return null;
+            }
+
+            function initPlayer() {
+                createLaser();
+                tryLoadViewmodel();
+                preloadZombieTemplate(() => { loadPueblo(); });
+            }
+
+            function createLaser() {
+                if(laserLine) laserLine.dispose();
+                if(laserDot) laserDot.dispose();
+                laserLine = BABYLON.MeshBuilder.CreateLines('laserLine', {
+                    points: [BABYLON.Vector3.Zero(), new BABYLON.Vector3(0, 0, -10)]
+                }, scene);
+                laserLine.color = new BABYLON.Color3(1, 0.05, 0.05);
+                laserLine.isPickable = false;
+                laserLine.renderingGroupId = 1;
+                laserDot = BABYLON.MeshBuilder.CreateSphere('laserDot', {diameter: 0.16, segments: 8}, scene);
+                const dotMat = new BABYLON.StandardMaterial('laserDotMat', scene);
+                dotMat.emissiveColor = new BABYLON.Color3(1, 0.1, 0.1);
+                dotMat.disableLighting = true;
+                laserDot.material = dotMat;
+                laserDot.isPickable = false;
+                laserDot.renderingGroupId = 1;
+                laserLine.setEnabled(false);
+                laserDot.setEnabled(false);
+            }
+
+            // Origen y dirección de la cámara
+            function getAimOriginAndDir() {
+                const origin = cam.position.clone();
+                const dir = cam.getDirection(BABYLON.Axis.Z).normalize();
+                return { origin, dir };
+            }
+
+            function updateLaser() {
+                if(!laserLine || !laserDot) return;
+                // En FPS, el láser sale del centro de la cámara
+                const origin = cam.position.clone();
+                const dir = cam.getDirection(BABYLON.Axis.Z).normalize();
+                const ray = new BABYLON.Ray(origin, dir, 60);
+                const pick = scene.pickWithRay(ray, (m) => m !== laserLine && m !== laserDot && (!viewmodelRoot || !isDescendant(m, viewmodelRoot)));
+                let endPoint;
+                if(pick && pick.hit) { endPoint = pick.pickedPoint; laserDot.position.copyFrom(endPoint); }
+                else { endPoint = origin.add(dir.scale(60)); laserDot.position.copyFrom(endPoint); }
+                laserLine.dispose();
+                laserLine = BABYLON.MeshBuilder.CreateLines('laserLine', { points: [origin, endPoint] }, scene);
+                laserLine.color = new BABYLON.Color3(1, 0.05, 0.05);
+                laserLine.isPickable = false;
+                laserLine.renderingGroupId = 1;
+            }
+
+            function isDescendant(mesh, root){
+                let p = mesh;
+                while(p){
+                    if(p === root) return true;
+                    p = p.parent;
+                }
+                return false;
+            }
+
+            function fireBullet() {
+                if(!gameActive) return;
+                if(ammo <= 0){ showToast('SIN MUNICION - PULSA RELOAD'); return; }
+                ammo--;
+                updateUI();
+                const origin = cam.position.clone();
+                const dir = cam.getDirection(BABYLON.Axis.Z).normalize();
+                const ray = new BABYLON.Ray(origin, dir, 80);
+                const pick = scene.pickWithRay(ray, (m) => {
+                    if(m === laserLine || m === laserDot) return false;
+                    if(viewmodelRoot && isDescendant(m, viewmodelRoot)) return false;
+                    return true;
+                });
+                if(pick && pick.hit) {
+                    const enemyHit = isEnemyMesh(pick.pickedMesh);
+                    if(enemyHit) {
+                        enemyHit.health -= baseDamage;
+                        enemyHit.aggroed = true;
+                        createExplosion(pick.pickedPoint, new BABYLON.Color4(1,0.2,0.1,1), new BABYLON.Color4(1,0.5,0,1));
+                        if(enemyHit.health <= 0) {
+                            killEnemy(enemyHit);
+                        }
+                    } else {
+                        createExplosion(pick.pickedPoint, new BABYLON.Color4(1,0.3,0,1), new BABYLON.Color4(1,0.6,0,1));
+                    }
+                }
+                updateUI();
+            }
+
+            function killEnemy(e){
+                if(!e.alive) return;
+                const pos = e.mesh ? e.mesh.position.clone() : BABYLON.Vector3.Zero();
+                e.alive = false;
+                if(e.animationGroups){
+                    e.animationGroups.forEach(ag => { try{ ag.stop(); }catch(err){} });
+                }
+                if(e.mesh){
+                    try{ e.mesh.dispose(); }catch(err){}
+                }
+                dropLoot(pos);
+                updateUI();
+            }
+
+            function knifeAttack(){
+                if(!gameActive) return;
+                let hitAny = false;
+                const KNIFE_RANGE = 2.6;
+                const KNIFE_DAMAGE = 55;
+                const origin = cam.position.clone();
+                const dir = cam.getDirection(BABYLON.Axis.Z).normalize();
+                for(let i = enemies.length - 1; i >= 0; i--){
+                    const e = enemies[i];
+                    if(!e.alive || !e.mesh) continue;
+                    const toEnemy = e.mesh.position.subtract(origin);
+                    const dist = toEnemy.length();
+                    if(dist <= KNIFE_RANGE){
+                        const dirToEnemy = toEnemy.normalize();
+                        const dot = BABYLON.Vector3.Dot(dir, dirToEnemy);
+                        if(dot > 0.3){
+                            hitAny = true;
+                            e.health -= KNIFE_DAMAGE;
+                            e.aggroed = true;
+                            createExplosion(e.mesh.position.add(new BABYLON.Vector3(0,1,0)), new BABYLON.Color4(1,0.8,0.2,1), new BABYLON.Color4(1,0.3,0,1));
+                            if(e.health <= 0){
+                                killEnemy(e);
+                            }
+                        }
+                    }
+                }
+                enemies = enemies.filter(e => e.alive);
+                if(hitAny) showToast('¡CUCHILLO!');
+                updateUI();
+            }
+
+            function reloadWeapon(){
+                if(!gameActive) return;
+                let reserve = 0;
+                for(let i=0;i<INV_SIZE;i++){
+                    if(inventory[i] && inventory[i].type === 'ammo'){
+                        reserve += inventory[i].count;
+                        inventory[i] = null;
+                    }
+                }
+                if(reserve <= 0){ showToast('NO HAY BALAS DE RESERVA'); return; }
+                ammo += reserve;
+                showToast(`RECARGADO +${reserve}`);
+                renderInventory();
+                updateUI();
+            }
+
+            let toastTimer = null;
+            function showToast(text){
+                const el = document.getElementById('pickup-toast');
+                el.textContent = text;
+                el.classList.add('show');
+                if(toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(()=>el.classList.remove('show'), 1200);
+            }
+
+            function updateUI(){
+                const circle = document.getElementById('health-circle-fill');
+                if(circle){
+                    const circumference = 2 * Math.PI * 40;
+                    const ratio = Math.max(0, Math.min(1, playerHealth / maxHealth));
+                    circle.style.strokeDashoffset = (circumference * (1 - ratio)).toFixed(2);
+                }
+                document.getElementById('ammo-counter').innerHTML = `${ammo}<small> balas</small>`;
+            }
+
+            function createExplosion(pos, color1, color2){
+                const ps = new BABYLON.ParticleSystem("exp", 30, scene);
+                ps.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/particle.png", scene);
+                ps.emitter = pos;
+                ps.minEmitBox = new BABYLON.Vector3(-0.3,-0.2,-0.3);
+                ps.maxEmitBox = new BABYLON.Vector3(0.3,0.3,0.3);
+                ps.color1 = color1; ps.color2 = color2;
+                ps.colorDead = new BABYLON.Color4(0,0,0,0);
+                ps.minSize = 0.1; ps.maxSize = 0.3;
+                ps.minLifeTime = 0.2; ps.maxLifeTime = 0.5;
+                ps.emitRate = 80;
+                ps.direction1 = new BABYLON.Vector3(-0.6,-0.2,-0.6);
+                ps.direction2 = new BABYLON.Vector3(0.6,0.8,0.6);
+                ps.start();
+                setTimeout(()=>ps.dispose(), 500);
+            }
+
+            function dropLoot(pos){
+                const r = Math.random();
+                if(r < 0.18) spawnPickup(pos, 'ammo');
+                else if(r < 0.32) spawnPickup(pos, 'herb');
+                else if(r < 0.55) gold += 10 + Math.floor(Math.random()*15);
+                else if(r < 0.70) armor += 2;
+                updateUI();
+            }
+
+            function spawnPickup(pos, type){
+                const root = new BABYLON.TransformNode('pickup_'+type, scene);
+                root.position.set(pos.x, 0.25, pos.z);
+                let mesh;
+                if(type === 'ammo'){
+                    mesh = BABYLON.MeshBuilder.CreateBox('ammoBox', {width:0.45, height:0.3, depth:0.35}, scene);
+                    mesh.position.y = 0.15;
+                    const mat = new BABYLON.StandardMaterial('ammoMat', scene);
+                    mat.diffuseColor = new BABYLON.Color3(0.85, 0.7, 0.15);
+                    mat.emissiveColor = new BABYLON.Color3(0.25, 0.2, 0.02);
+                    mesh.material = mat;
+                } else {
+                    mesh = BABYLON.MeshBuilder.CreateCylinder('herb', {height:0.5, diameterTop:0.0, diameterBottom:0.35, tessellation:6}, scene);
+                    mesh.position.y = 0.3;
+                    const mat = new BABYLON.StandardMaterial('herbMat', scene);
+                    mat.diffuseColor = new BABYLON.Color3(0.2, 0.7, 0.2);
+                    mat.emissiveColor = new BABYLON.Color3(0.05, 0.25, 0.05);
+                    mesh.material = mat;
+                }
+                mesh.parent = root;
+                mesh.isPickable = true;
+                const light = new BABYLON.PointLight('pkLight', new BABYLON.Vector3(0, 0.5, 0), scene);
+                light.parent = root;
+                light.intensity = 0.8;
+                light.range = 4;
+                light.diffuse = type === 'ammo' ? new BABYLON.Color3(1,0.9,0.3) : new BABYLON.Color3(0.4,1,0.4);
+                pickups.push({ root, mesh, type, value: type === 'ammo' ? 5 : 1 });
+            }
+
+            function addToInventory(type, amount){
+                for(let i=0;i<INV_SIZE;i++){
+                    if(inventory[i] && inventory[i].type === type){
+                        inventory[i].count += amount;
+                        renderInventory();
+                        return true;
+                    }
+                }
+                for(let i=0;i<INV_SIZE;i++){
+                    if(!inventory[i]){
+                        inventory[i] = { type, count: amount };
+                        renderInventory();
+                        return true;
+                    }
+                }
+                showToast('INVENTARIO LLENO');
+                return false;
+            }
+
+            function renderInventory(){
+                const grid = document.getElementById('inv-grid');
+                grid.innerHTML = '';
+                for(let i=0;i<INV_SIZE;i++){
+                    const slot = document.createElement('div');
+                    slot.className = 'inv-slot' + (inventory[i] ? ' filled' : '');
+                    if(inventory[i]){
+                        const icon = document.createElement('div');
+                        icon.className = 'inv-icon';
+                        icon.textContent = inventory[i].type === 'herb' ? 'PLANTA' : 'BALAS';
+                        slot.appendChild(icon);
+                        const cnt = document.createElement('div');
+                        cnt.className = 'inv-count';
+                        cnt.textContent = inventory[i].count;
+                        slot.appendChild(cnt);
+                        slot.onclick = () => useInventoryItem(i);
+                    }
+                    grid.appendChild(slot);
+                }
+            }
+
+            function useInventoryItem(idx){
+                const item = inventory[idx];
+                if(!item) return;
+                if(item.type === 'herb'){
+                    if(item.count >= 3){
+                        playerHealth = maxHealth;
+                        item.count -= 3;
+                        showToast('SALUD COMPLETA (3 plantas)');
+                    } else {
+                        playerHealth = Math.min(maxHealth, playerHealth + 25);
+                        item.count -= 1;
+                        showToast('PLANTA MEDICINAL +25');
+                    }
+                    if(item.count <= 0) inventory[idx] = null;
+                    renderInventory();
+                    updateUI();
+                    closeInventory();
+                } else if(item.type === 'ammo'){
+                    showToast('BALAS EN RESERVA - PULSA RELOAD');
+                    closeInventory();
+                }
+            }
+
+            function openInventory(){ document.getElementById('inventoryOverlay').style.display = 'flex'; renderInventory(); }
+            function closeInventory(){ document.getElementById('inventoryOverlay').style.display = 'none'; }
+
+            function checkPickups(){
+                for(let i=0;i<pickups.length;i++){
+                    const p = pickups[i];
+                    const d = BABYLON.Vector3.Distance(cam.position, p.root.position);
+                    if(d < 1.6){
+                        if(p.type === 'ammo'){
+                            if(addToInventory('ammo', p.value)) showToast(`BALAS +${p.value} (reserva)`);
+                        } else {
+                            if(addToInventory('herb', 1)) showToast('PLANTA MEDICINAL');
+                        }
+                        try{ p.root.dispose(); }catch(e){}
+                        pickups.splice(i,1);
+                        i--;
+                        updateUI();
+                    }
+                }
+            }
+
+            function loadPueblo(){
+                clearWorld();
+                BABYLON.SceneLoader.ImportMesh('', '', 'pueblo.glb', scene, (meshes) => {
+                    const root = new BABYLON.TransformNode('pueblo_root', scene);
+                    meshes.forEach(m => {
+                        m.parent = root;
+                        m.isPickable = true;
+                        m.receiveShadows = true;
+                        shadowGen.addShadowCaster(m);
+
+                        try {
+                            const bi = m.getBoundingInfo();
+                            const bb = bi.boundingBox;
+                            const height = bb.maximum.y - bb.minimum.y;
+                            if(height < 0.3){
+                                m.checkCollisions = true;
+                            } else if(height > 1.5 && bb.maximum.y > 1.0){
+                                m.checkCollisions = true;
+                            } else {
+                                m.checkCollisions = false;
+                            }
+                        } catch(e){
+                            m.checkCollisions = false;
+                        }
+                    });
+
+                    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+                    let minY = Infinity, maxY = -Infinity;
+                    meshes.forEach(m => {
+                        if(m.getBoundingInfo){
+                            try {
+                                const bi = m.getBoundingInfo();
+                                const bb = bi.boundingBox;
+                                minX = Math.min(minX, bb.minimum.x);
+                                maxX = Math.max(maxX, bb.maximum.x);
+                                minZ = Math.min(minZ, bb.minimum.z);
+                                maxZ = Math.max(maxZ, bb.maximum.z);
+                                minY = Math.min(minY, bb.minimum.y);
+                                maxY = Math.max(maxY, bb.maximum.y);
+                            } catch(e){}
+                        }
+                    });
+
+                    if(!isFinite(minX)) { minX = -30; maxX = 30; minZ = -30; maxZ = 30; }
+                    currentMapData = { minX, maxX, minZ, maxZ };
+
+                    const groundY = 0;
+                    const invisibleGround = BABYLON.MeshBuilder.CreateGround('invisibleGround', {
+                        width: (maxX - minX) + 20,
+                        height: (maxZ - minZ) + 20
+                    }, scene);
+                    invisibleGround.position.set((minX + maxX) / 2, groundY, (minZ + maxZ) / 2);
+                    invisibleGround.isVisible = false;
+                    invisibleGround.checkCollisions = true;
+                    invisibleGround.isPickable = false;
+
+                    const cx = (minX + maxX) / 2;
+                    const cz = (minZ + maxZ) / 2;
+                    // Colocar cámara en el centro, a altura de ojos
+                    cam.position.set(cx, groundY + 1.7, cz);
+                    camAzimuth = Math.PI * 0.25;
+                    camPitch = 0;
+
+                    spawnZombiesDistributed(cx, cz);
+                    spawnPickupsDistributed();
+                    updateUI();
+                    console.log(`Pueblo cargado. Área: X[${minX.toFixed(1)},${maxX.toFixed(1)}] Z[${minZ.toFixed(1)},${maxZ.toFixed(1)}]`);
+                }, null, (err) => {
+                    console.error('No se pudo cargar pueblo.glb:', err);
+                    const ground = BABYLON.MeshBuilder.CreateGround('fallbackGround', {width:60, height:60}, scene);
+                    ground.checkCollisions = true;
+                    ground.receiveShadows = true;
+                    currentMapData = { minX: -30, maxX: 30, minZ: -30, maxZ: 30 };
+                    cam.position.set(0, 1.7, 0);
+                    spawnZombiesDistributed(0, 0);
+                    spawnPickupsDistributed();
+                    updateUI();
+                });
+            }
+
+            function spawnZombiesDistributed(centerX, centerZ){
+                if(!currentMapData) return;
+                const { minX, maxX, minZ, maxZ } = currentMapData;
+                const areaW = maxX - minX;
+                const areaD = maxZ - minZ;
+                const area = areaW * areaD;
+                let count = Math.min(60, Math.max(12, Math.floor(area / 25)));
+                const MIN_DIST_FROM_PLAYER = 8;
+                const MIN_DIST_BETWEEN = 2.5;
+                const placed = [];
+                let attempts = 0;
+                const maxAttempts = count * 40;
+                while(placed.length < count && attempts < maxAttempts){
+                    attempts++;
+                    const x = minX + Math.random() * areaW;
+                    const z = minZ + Math.random() * areaD;
+                    const dPlayer = Math.hypot(x - centerX, z - centerZ);
+                    if(dPlayer < MIN_DIST_FROM_PLAYER) continue;
+                    let tooClose = false;
+                    for(const p of placed){
+                        if(Math.hypot(x - p.x, z - p.z) < MIN_DIST_BETWEEN){ tooClose = true; break; }
+                    }
+                    if(tooClose) continue;
+                    placed.push({ x, z });
+                }
+                for(const pos of placed){
+                    const hp = 40 + Math.floor(Math.random() * 20);
+                    const dmg = 12 + Math.floor(Math.random() * 6);
+                    const spd = 1.4 + Math.random() * 0.5;
+
+                    let enemyRoot = null;
+                    let enemyAnims = null;
+                    let enemyClones = null;
+                    let loadedModel = false;
+
+                    const zombie = instantiateZombie();
+                    if(zombie){
+                        enemyRoot = zombie.root;
+                        enemyAnims = zombie.animationGroups;
+                        enemyClones = zombie.clones;
+                        loadedModel = true;
+                        enemyRoot.position.set(pos.x, 0, pos.z);
+                        if(enemyAnims && enemyAnims.length){
+                            const walk = enemyAnims.find(a => a.name.toLowerCase().includes('walk')) || enemyAnims[0];
+                            try{
+                                walk.stop();
+                                walk.start(true, 1.0, walk.from, walk.to, false);
+                            }catch(e){}
+                        }
+                    } else {
+                        const tempMesh = BABYLON.MeshBuilder.CreateCylinder('temp_' + Math.random(), {height:1.4, diameter:0.85}, scene);
+                        tempMesh.position.set(pos.x, 0.7, pos.z);
+                        tempMesh.material = new BABYLON.StandardMaterial("temp", scene);
+                        tempMesh.material.diffuseColor = new BABYLON.Color3(0.35, 0.45, 0.25);
+                        tempMesh.checkCollisions = false;
+                        tempMesh.isPickable = true;
+                        shadowGen.addShadowCaster(tempMesh);
+                        enemyRoot = tempMesh;
+                    }
+
+                    const enemyData = {
+                        mesh: enemyRoot,
+                        clones: enemyClones,
+                        animationGroups: enemyAnims,
+                        health: hp,
+                        alive: true,
+                        damage: dmg,
+                        speed: spd,
+                        attackCd: Math.random() * 0.8,
+                        visionRange: 11,
+                        aggroed: false,
+                        loadedModel
+                    };
+                    tagEnemyMeshes(enemyData);
+                    enemies.push(enemyData);
+                }
+            }
+
+            function spawnPickupsDistributed(){
+                if(!currentMapData) return;
+                const { minX, maxX, minZ, maxZ } = currentMapData;
+                const areaW = maxX - minX;
+                const areaD = maxZ - minZ;
+                const numPickups = Math.min(30, Math.max(8, Math.floor((areaW * areaD) / 50)));
+                for(let i = 0; i < numPickups; i++){
+                    const x = minX + Math.random() * areaW;
+                    const z = minZ + Math.random() * areaD;
+                    spawnPickup({ x, z }, Math.random() < 0.5 ? 'ammo' : 'herb');
+                }
+            }
+
+            function clearWorld(){
+                enemies.forEach(e=>{
+                    if(e.animationGroups){
+                        e.animationGroups.forEach(ag => { try{ ag.stop(); }catch(err){} });
+                    }
+                    try{ if(e.mesh) e.mesh.dispose(); }catch(err){}
+                });
+                pickups.forEach(p=>{ try{ p.root.dispose(); }catch(e){} });
+                enemies = []; pickups = [];
+                const oldRoot = scene.getTransformNodeByName('pueblo_root');
+                if(oldRoot) oldRoot.dispose();
+                const oldGround = scene.getMeshByName('invisibleGround');
+                if(oldGround) oldGround.dispose();
+                const oldFallback = scene.getMeshByName('fallbackGround');
+                if(oldFallback) oldFallback.dispose();
+            }
+
+            function applyDamageToPlayer(dmg){
+                if(!gameActive) return;
+                const mitigated=Math.max(1, dmg - Math.floor(armor/3));
+                playerHealth -= mitigated;
+                updateUI();
+                if(playerHealth<=0){
+                    playerHealth=0;
+                    gameActive=false;
+                    document.getElementById('death-overlay').classList.remove('hide');
+                }
+            }
+
+            function moveEnemySmooth(e, dir, distance){
+                e.mesh.position.x += dir.x * distance;
+                e.mesh.position.z += dir.z * distance;
+            }
+
+            function updateEnemies(dt){
+                for(let e of enemies){
+                    if(!e.alive||!e.mesh) continue;
+                    const dx = cam.position.x - e.mesh.position.x;
+                    const dz = cam.position.z - e.mesh.position.z;
+                    const dist = Math.sqrt(dx*dx + dz*dz);
+                    if(e.aggroed||dist<e.visionRange){
+                        e.aggroed=true;
+                        if(e.attackCd>0) e.attackCd-=dt;
+                        if(dist < 1.8 && e.attackCd <= 0){
+                            applyDamageToPlayer(e.damage);
+                            e.attackCd = 1.2;
+                        } else if(dist > 1.0){
+                            const inv = 1/Math.max(0.0001, dist);
+                            const dir = new BABYLON.Vector3(dx*inv, 0, dz*inv);
+                            moveEnemySmooth(e, dir, e.speed*dt);
+                            const yaw=Math.atan2(dir.x,dir.z);
+                            let diff=yaw-e.mesh.rotation.y;
+                            while(diff>Math.PI) diff-=2*Math.PI;
+                            while(diff<-Math.PI) diff+=2*Math.PI;
+                            e.mesh.rotation.y+=diff*0.15;
+                        }
+                    }
+                }
+                enemies=enemies.filter(e=>e.alive);
+                updateUI();
+            }
+
+            // ===== MOVIMIENTO EN PRIMERA PERSONA =====
+            function updateMovement(dt){
+                if(!gameActive) return;
+
+                // Dirección de la cámara en el plano XZ
+                const forward = new BABYLON.Vector3(Math.sin(camAzimuth), 0, Math.cos(camAzimuth)).normalize();
+                const right = new BABYLON.Vector3(Math.cos(camAzimuth), 0, -Math.sin(camAzimuth)).normalize();
+
+                let jx=0, jz=0;
+                if(joystickActive && (Math.abs(joystickVector.x)>0.1 || Math.abs(joystickVector.y)>0.1)){
+                    jx = joystickVector.x;
+                    jz = -joystickVector.y;
+                } else {
+                    const f = (keyState.ArrowUp||keyState.w)?1:(keyState.ArrowDown||keyState.s)?-1:0;
+                    const s = (keyState.ArrowRight||keyState.d)?1:(keyState.ArrowLeft||keyState.a)?-1:0;
+                    jx = s; jz = f;
+                }
+
+                if(jx!==0 || jz!==0){
+                    const moveVec = right.scale(jx).add(forward.scale(jz)).scale(moveSpeed*dt);
+                    cam.moveWithCollisions(moveVec);
+                }
+
+                // Aplicar rotación de la cámara
+                cam.rotation.y = camAzimuth;
+                cam.rotation.x = camPitch;
+
+                // Actualizar láser si está apuntando
+                if(aimActive){
+                    if(laserLine) laserLine.setEnabled(true);
+                    if(laserDot) laserDot.setEnabled(true);
+                    updateLaser();
+                } else {
+                    if(laserLine) laserLine.setEnabled(false);
+                    if(laserDot) laserDot.setEnabled(false);
+                }
+
+                if(document.getElementById('mapOverlay').style.display==='flex') updateMapOverlay();
+            }
+
+            function drawMap(playerPos){
+                const mapCanvas = document.getElementById('miniMapCanvas');
+                const ctx = mapCanvas.getContext('2d');
+                const size = 310; mapCanvas.width = size; mapCanvas.height = size;
+                ctx.clearRect(0, 0, size, size);
+                ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 0, size, size);
+                if(!currentMapData) return;
+                const { minX, maxX, minZ, maxZ } = currentMapData;
+                const rangeX = maxX - minX;
+                const rangeZ = maxZ - minZ;
+                const pad = 20;
+                const sc = Math.min((size - pad*2) / rangeX, (size - pad*2) / rangeZ);
+                const ox = (size - rangeX * sc) / 2;
+                const oz = (size - rangeZ * sc) / 2;
+                function toScreen(wx, wz){
+                    return [ox + (wx - minX) * sc, oz + (wz - minZ) * sc];
+                }
+                const [a1, a2] = toScreen(minX, minZ);
+                const [b1, b2] = toScreen(maxX, maxZ);
+                ctx.strokeStyle = 'rgba(255,210,60,0.75)';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(a1, a2, b1 - a1, b2 - a2);
+                enemies.forEach(e => {
+                    if(!e.alive || !e.mesh) return;
+                    const [ex, ey] = toScreen(e.mesh.position.x, e.mesh.position.z);
+                    ctx.fillStyle = e.aggroed ? 'rgba(255,60,60,0.9)' : 'rgba(200,120,40,0.8)';
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                pickups.forEach(p => {
+                    const [px, py] = toScreen(p.root.position.x, p.root.position.z);
+                    ctx.fillStyle = p.type === 'ammo' ? '#ffd84a' : '#5aff5a';
+                    ctx.beginPath();
+                    ctx.arc(px, py, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                if(playerPos){
+                    const [px, py] = toScreen(playerPos.x, playerPos.z);
+                    ctx.save();
+                    ctx.translate(px, py);
+                    ctx.strokeStyle = '#ffe040';
+                    ctx.fillStyle = '#fff200';
+                    ctx.shadowBlur = 6;
+                    // Dirección de la cámara en el mapa
+                    ctx.rotate(-camAzimuth + Math.PI/2);
+                    ctx.beginPath();
+                    ctx.moveTo(0, -8);
+                    ctx.lineTo(4, 4);
+                    ctx.lineTo(-4, 4);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+            function updateMapOverlay(){ if(cam) drawMap(cam.position); }
+
+            // ===== CONTROLES DE MIRADA (puntero/dedo) =====
+            let camPointerId = -1;
+            let camLastX = 0, camLastY = 0;
+            function isUIElement(target){
+                if(!target) return false;
+                return !!(target.closest('#joystick-area') || target.closest('.action-buttons') || target.closest('.sidebar-menu') || target.closest('.map-overlay') || target.closest('.death-screen') || target.closest('.health-circle-wrap') || target.closest('.inventory-overlay'));
+            }
+
+            canvas.addEventListener('pointerdown', (e) => {
+                if(!gameActive) return;
+                if(isUIElement(e.target)) return;
+                if(camPointerId === -1){
+                    camPointerId = e.pointerId;
+                    camLastX = e.clientX;
+                    camLastY = e.clientY;
+                    try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+                }
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if(e.pointerId !== camPointerId || !gameActive) return;
+                const dx = e.clientX - camLastX;
+                const dy = e.clientY - camLastY;
+                camAzimuth -= dx * 0.006;
+                camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch - dy * 0.005));
+                camLastX = e.clientX;
+                camLastY = e.clientY;
+            });
+
+            function endCamPointer(e){
+                if(e.pointerId === camPointerId){
+                    try{ canvas.releasePointerCapture(e.pointerId); }catch(err){}
+                    camPointerId = -1;
+                }
+            }
+            canvas.addEventListener('pointerup', endCamPointer);
+            canvas.addEventListener('pointercancel', endCamPointer);
+
+            const joyArea=document.getElementById('joystick-area'), knob=document.getElementById('joystick-knob'), joyRadius=45;
+            function updateJoystick(tx,ty){
+                const rect=joyArea.getBoundingClientRect();
+                let dx=tx-(rect.left+rect.width/2), dy=ty-(rect.top+rect.height/2);
+                const dist=Math.hypot(dx,dy);
+                if(dist>joyRadius){ dx*=joyRadius/dist; dy*=joyRadius/dist; }
+                knob.style.transform=`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                joystickVector={x:dx/joyRadius, y:dy/joyRadius};
+                joystickActive=true;
+            }
+            function resetJoystick(){ joystickActive=false; joystickVector={x:0,y:0}; knob.style.transform='translate(-50%,-50%)'; }
+            joyArea.addEventListener('touchstart',e=>{ e.preventDefault(); const t=e.touches[0]; updateJoystick(t.clientX,t.clientY); }, {passive:false});
+            document.addEventListener('touchmove',e=>{ if(joystickActive) for(let t of e.touches) if(joyArea.contains(t.target)){ updateJoystick(t.clientX,t.clientY); e.preventDefault(); break; } }, {passive:false});
+            document.addEventListener('touchend',resetJoystick);
+
+            window.addEventListener('keydown',e=>{ if(keyState.hasOwnProperty(e.key)){ keyState[e.key]=true; e.preventDefault(); } });
+            window.addEventListener('keyup',e=>{ if(keyState.hasOwnProperty(e.key)) keyState[e.key]=false; });
+
+            const aimBtn = document.getElementById('aim-btn');
+            function setAim(active){ aimActive = active; aimBtn.classList.toggle('active', active); if(viewmodelRoot) viewmodelRoot.setEnabled(true); }
+            let aimActive = false;
+            aimBtn.addEventListener('touchstart', e=>{ e.stopPropagation(); e.preventDefault(); setAim(!aimActive); }, {passive:false});
+            aimBtn.addEventListener('click', ()=>{ setAim(!aimActive); });
+            window.addEventListener('keydown', e=>{ if(e.key==='Shift') setAim(true); });
+            window.addEventListener('keyup', e=>{ if(e.key==='Shift') setAim(false); });
+
+            const fireBtn = document.getElementById('fire-btn');
+            fireBtn.addEventListener('touchstart', e=>{ e.stopPropagation(); e.preventDefault(); fireBullet(); }, {passive:false});
+            fireBtn.addEventListener('click', ()=>{ fireBullet(); });
+            window.addEventListener('keydown', e=>{ if(e.key===' ' || e.key==='q' || e.key==='Q'){ fireBullet(); e.preventDefault(); } });
+
+            const knifeBtn = document.getElementById('knife-btn');
+            knifeBtn.addEventListener('touchstart', e=>{ e.stopPropagation(); e.preventDefault(); knifeAttack(); }, {passive:false});
+            knifeBtn.addEventListener('click', ()=>{ knifeAttack(); });
+            window.addEventListener('keydown', e=>{ if(e.key==='f' || e.key==='F'){ knifeAttack(); e.preventDefault(); } });
+
+            const reloadBtn = document.getElementById('reload-btn');
+            reloadBtn.addEventListener('touchstart', e=>{ e.stopPropagation(); e.preventDefault(); reloadWeapon(); }, {passive:false});
+            reloadBtn.addEventListener('click', ()=>{ reloadWeapon(); });
+            window.addEventListener('keydown', e=>{ if(e.key==='r' || e.key==='R'){ reloadWeapon(); e.preventDefault(); } });
+
+            document.getElementById('inventory-btn').onclick=openInventory;
+            document.getElementById('closeInvBtn').onclick=closeInventory;
+            document.getElementById('menu-btn').onclick=()=>{ if(confirm("¿Salir al menú principal? (Reiniciará partida)")) restartGame(); };
+
+            const mapOverlayDiv=document.getElementById('mapOverlay');
+            document.getElementById('map-btn').onclick=()=>{ if(mapOverlayDiv.style.display==='flex') mapOverlayDiv.style.display='none'; else { mapOverlayDiv.style.display='flex'; updateMapOverlay(); } };
+            document.getElementById('closeMapBtn').onclick=()=>mapOverlayDiv.style.display='none';
+
+            function restartGame(){
+                gameActive=true; playerHealth=maxHealth;
+                baseDamage=24; armor=5; gold=0;
+                ammo=12;
+                inventory = new Array(INV_SIZE).fill(null);
+                camAzimuth = Math.PI * 0.25;
+                camPitch = 0;
+                setAim(false);
+                updateUI();
+                loadPueblo();
+                document.getElementById('death-overlay').classList.add('hide');
+                mapOverlayDiv.style.display='none';
+                closeInventory();
+            }
+            document.getElementById('restart-btn').onclick=restartGame;
+            document.getElementById('cam-toggle-btn').onclick=()=>{ setAim(!aimActive); };
+
+            let mouseDown=false,lastMouseX=0,lastMouseY=0;
+            canvas.addEventListener('mousedown',e=>{ if(isUIElement(e.target)) return; mouseDown=true; lastMouseX=e.clientX; lastMouseY=e.clientY; });
+            canvas.addEventListener('mouseup',()=>mouseDown=false);
+            canvas.addEventListener('mousemove',e=>{
+                if(mouseDown&&gameActive){
+                    const dx=e.clientX-lastMouseX, dy=e.clientY-lastMouseY;
+                    camAzimuth -= dx*0.005;
+                    camPitch = Math.max(PITCH_MIN,Math.min(PITCH_MAX,camPitch - dy*0.004));
+                    lastMouseX=e.clientX; lastMouseY=e.clientY;
+                }
+            });
+
+            let lastTime=performance.now();
+            scene.onBeforeRenderObservable.add(()=>{
+                const now=performance.now();
+                let dt=Math.min(0.033,(now-lastTime)/1000);
+                lastTime=now;
+                if(gameActive){ updateMovement(dt); updateEnemies(dt); checkPickups(); }
+            });
+
+            initPlayer();
+            engine.runRenderLoop(()=>scene.render());
+            window.addEventListener('resize',()=>engine.resize());
+        })();
+    </script>
+</body>
+</html>
