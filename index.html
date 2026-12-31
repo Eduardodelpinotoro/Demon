@@ -273,7 +273,7 @@
                     });
 
                     const targetHeight = 2.5;
-                    let scale = 0.5;
+                    let scale = 0.4;
                     let yOffset = 0;
                     if(isFinite(minY) && isFinite(maxY) && (maxY - minY) > 0.01){
                         scale = targetHeight / (maxY - minY);
@@ -886,7 +886,7 @@
                 let jx=0, jz=0;
                 if(joystickActive && (Math.abs(joystickVector.x)>0.1 || Math.abs(joystickVector.y)>0.1)){
                     jx = joystickVector.x;
-                    jz = -joystickVector.y;
+                    jz = joystickVector.y;
                 } else {
                     const f = (keyState.ArrowUp||keyState.w)?1:(keyState.ArrowDown||keyState.s)?-1:0;
                     const s = (keyState.ArrowRight||keyState.d)?1:(keyState.ArrowLeft||keyState.a)?-1:0;
