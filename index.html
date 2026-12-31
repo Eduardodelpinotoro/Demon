@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Juego 3D</title>
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+:root{
+  --bg:#0a0a0f;
+  --brd:#2a2a3a;
+  --acc:#8b7fff;
+  --txt:#e8e8f2;
+}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);
+  font-family:'Segoe UI',system-ui,sans-serif;color:var(--txt);}
+canvas{position:fixed;top:0;left:0;width:100%!important;height:100%!important;touch-action:none;}
+
+/* JOYSTICK */
+#joystick-wrap{
+  position:fixed;bottom:18px;left:14px;width:120px;height:120px;
+  z-index:350;display:block;touch-action:none;user-select:none;
+}
+#joystick-base{
+  position:absolute;inset:0;border-radius:50%;
+  background:rgba(15,15,25,0.55);border:2px solid rgba(139,127,255,0.35);
+  backdrop-filter:blur(6px);
+}
+#joystick-base::before,#joystick-base::after{
+  content:'';position:absolute;background:rgba(139,127,255,0.12);border-radius:2px;
+}
+#joystick-base::before{width:2px;height:70%;top:15%;left:calc(50% - 1px);}
+#joystick-base::after{width:70%;height:2px;left:15%;top:calc(50% - 1px);}
+#joystick-knob{
+  position:absolute;width:46px;height:46px;border-radius:50%;
+  background:radial-gradient(circle at 38% 35%,rgba(180,170,255,0.9),rgba(100,90,200,0.75));
+  border:2px solid rgba(139,127,255,0.7);
+  box-shadow:0 2px 10px rgba(139,127,255,0.45);
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  transition:transform 0.07s ease;pointer-events:none;
+}
+
+/* GAME HUD — botones de acción */
+#game-hud{
+  position:fixed;bottom:24px;right:16px;z-index:350;
+  display:flex;flex-direction:column;gap:12px;align-items:flex-end;
+}
+.gbtn{
+  width:58px;height:58px;border-radius:50%;color:#fff;font-size:24px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  backdrop-filter:blur(6px);user-select:none;-webkit-user-select:none;
+  transition:transform 0.08s;
+}
+.gbtn:active{transform:scale(0.92);}
+
+/* TOP RIGHT CAMERA BUTTONS */
+#cam-hud{
+  position:fixed;top:14px;right:14px;z-index:350;
+  display:flex;flex-direction:column;gap:8px;align-items:center;
+}
+.cbtn{
+  width:42px;height:42px;border-radius:12px;border:1px solid rgba(139,127,255,0.45);
+  background:rgba(15,15,25,0.72);backdrop-filter:blur(8px);
+  color:#fff;font-size:12px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  user-select:none;-webkit-user-select:none;
+}
+.cbtn.act{background:rgba(139,127,255,0.35);border-color:var(--acc);}
+
+/* FULLSCREEN TOP LEFT */
+#btnFS{
+  position:fixed;top:14px;left:14px;z-index:350;
+  width:40px;height:40px;border-radius:12px;border:1px solid rgba(139,127,255,0.35);
+  background:rgba(15,15,25,0.65);backdrop-filter:blur(8px);
+  color:#fff;font-size:17px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+
+/* TOAST STATUS */
+#toast{
+  position:fixed;top:18px;left:50%;transform:translateX(-50%);
+  background:rgba(10,10,15,0.82);backdrop-filter:blur(8px);
+  border:1px solid var(--brd);border-radius:20px;
+  padding:6px 14px;font-size:11px;color:#d8d8ec;z-index:400;
+  white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.25s;
+}
+#toast.on{opacity:1;}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- Pantalla completa -->
+<div id="btnFS" onclick="toggleFullscreen()" title="Pantalla completa">⛶</div>
+
+<!-- Controles de cámara -->
+<div id="cam-hud">
+  <div class="cbtn" id="btn-iso" title="Cambiar cámara ISO / 3ª persona">ISO</div>
+  <div class="cbtn" id="btn-iso-zoomin" title="Acercar cámara" style="display:none;font-size:18px;">+</div>
+  <div class="cbtn" id="btn-iso-zoomout" title="Alejar cámara" style="display:none;font-size:18px;">−</div>
+</div>
+
+<!-- Botones de juego -->
+<div id="game-hud">
+  <div class="gbtn" id="btn-fireball"
+    ontouchstart="event.stopPropagation();event.preventDefault();shootFireball();"
+    onclick="shootFireball();"
+    style="background:rgba(220,80,10,0.88);border:2px solid #ff6020;box-shadow:0 2px 16px rgba(255,80,0,0.6);"
+    title="Disparar bola de fuego">🔥</div>
+  <div class="gbtn" id="btn-use" onclick="playerUse()"
+    style="background:rgba(40,120,200,0.88);border:2px solid #4090ff;box-shadow:0 2px 16px rgba(40,120,255,0.5);font-size:22px;"
+    title="Usar / Abrir puerta">🚪</div>
+  <div class="gbtn" onclick="document.getElementById('playerGlbFI').click()"
+    style="width:44px;height:44px;background:rgba(50,50,70,0.85);border:2px solid #8888aa;font-size:18px;box-shadow:0 1px 8px rgba(0,0,0,0.4);"
+    title="Cambiar personaje (GLB)">🧍</div>
+</div>
+<input type="file" id="playerGlbFI" accept=".glb,.gltf" style="display:none">
+
+<!-- Joystick -->
+<div id="joystick-wrap"><div id="joystick-base"></div><div id="joystick-knob"></div></div>
+
+<!-- Aviso temporal -->
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+// ── ENGINE & SCENE ────────────────────────────────────────────────────────────
+const canvas = document.getElementById('cv');
+const engine = new BABYLON.Engine(canvas, true, {preserveDrawingBuffer:true});
+const scene  = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.04,0.04,0.06,1);
+scene.fogMode  = BABYLON.Scene.FOGMODE_NONE;
+
+// ── CAMERA ────────────────────────────────────────────────────────────────────
+const cam = new BABYLON.FreeCamera('cam', new BABYLON.Vector3(4,2.5,4), scene);
+cam.setTarget(BABYLON.Vector3.Zero());
+cam.applyGravity = false; cam.checkCollisions = false;
+scene.activeCamera = cam;
+
+// ── LIGHTS ────────────────────────────────────────────────────────────────────
+const ambL = new BABYLON.HemisphericLight('amb', new BABYLON.Vector3(0,1,0), scene);
+ambL.intensity = 0.7;
+ambL.diffuse = new BABYLON.Color3(0.9,0.93,1.0);
+ambL.groundColor = new BABYLON.Color3(0.15,0.12,0.1);
+
+const dirL = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.4,-0.75,-0.5), scene);
+dirL.intensity = 1.0;
+dirL.diffuse = new BABYLON.Color3(1,0.97,0.87);
+dirL.position = new BABYLON.Vector3(20,40,20);
+
+const filL = new BABYLON.HemisphericLight('fil', new BABYLON.Vector3(0,-1,0), scene);
+filL.intensity = 0.3;
+filL.diffuse = new BABYLON.Color3(0.5,0.6,0.8);
+
+// ── GROUND GRID (fallback floor) ──────────────────────────────────────────────
+const gridMesh = BABYLON.MeshBuilder.CreateGround('grid',{width:2000,height:2000,subdivisions:80},scene);
+const gMat = new BABYLON.StandardMaterial('gm',scene);
+gMat.diffuseColor = new BABYLON.Color3(0.22,0.22,0.32);
+gMat.wireframe = true; gMat.alpha = 0.22;
+gridMesh.material = gMat; gridMesh.position.y = -0.05; gridMesh.isPickable = false;
+
+// ── SKY ───────────────────────────────────────────────────────────────────────
+const skyUrl = localStorage.getItem('skyUrl3d') || 'https://i.imgur.com/6ZqWfzS.jpeg';
+const sky = BABYLON.MeshBuilder.CreateSphere('sky',{diameter:2000,segments:32,sideOrientation:BABYLON.Mesh.BACKSIDE},scene);
+const sm = new BABYLON.StandardMaterial('sm',scene);
+sm.backFaceCulling = false; sm.specularColor = new BABYLON.Color3(0,0,0);
+if(skyUrl.trim()){
+  const t = new BABYLON.Texture(skyUrl,scene);
+  t.wrapU = t.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+  sm.diffuseTexture = t;
+} else {
+  sm.diffuseColor = new BABYLON.Color3(0.15,0.2,0.4);
+}
+sky.material = sm; sky.position.y = -15; sky.isPickable = false;
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+const SK = 'Ed3D_v4';
+const IDB_NAME = 'Ed3D_GLB';
+const IDB_STORE = 'files';
+let idb = null;
+let groups = [];
+let navFwd=false, navBk=false, navLt=false, navRt=false;
+const camSpd = 0.25;
+let isoMode = false;
+let isoZoom = 1.0;
+const ISO_HEIGHT_BASE = 18, ISO_ANGLE = Math.PI/4, ISO_DIST_BASE = 16;
+
+let toastTimer = null;
+function showToast(msg, ms=1800){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('on'), ms);
+}
+
+// ── MATERIALS & STONE HELPERS ─────────────────────────────────────────────────
+const COLS = {
+  plane:'#cccccc',planeLarge:'#bbbbbb',ground:'#666677',cube:'#8b6a3e',
+  sphere:'#3a7ec8',cylinder:'#c86a3a',cone:'#c88840',torus:'#8a3a8a',
+  hex:'#4a8a4a',triangle:'#c8a83a',capsule:'#5a8ab0',disc:'#7a5ab0',arch:'#a07850'
+};
+const STONE_PALETTES = {
+  gray:   { base:'#4a4a4f', hi:'#6e6e78', lo:'#2a2a32' },
+  beige:  { base:'#7a6a50', hi:'#a08860', lo:'#504030' },
+  dark:   { base:'#2a2a35', hi:'#404050', lo:'#18181f' },
+  red:    { base:'#7a3a28', hi:'#a05040', lo:'#4a1a10' },
+  green:  { base:'#3a4a3a', hi:'#526252', lo:'#22302a' },
+  white:  { base:'#c8c8c0', hi:'#e0e0da', lo:'#a0a09a' },
+  gold:   { base:'#c8a030', hi:'#e8c050', lo:'#907020' },
+  marble: { base:'#d8cfc8', hi:'#f0ece6', lo:'#b0a89e' },
+};
+
+function newMat(id,hex,alpha){
+  const m = new BABYLON.StandardMaterial('m'+id,scene);
+  m.diffuseColor = BABYLON.Color3.FromHexString(hex||'#aaaaaa');
+  m.specularColor = new BABYLON.Color3(0.1,0.1,0.1);
+  m.backFaceCulling = false;
+  if(alpha){ m.alpha = 0.65; m.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND; }
+  return m;
+}
+function applyTex(g,url){
+  if(!g||!g.meshes.length) return;
+  const mesh = g.meshes[0]; let m = mesh.material;
+  if(!m){ m = newMat(g.id,'#ffffff',g.alpha); mesh.material = m; }
+  if(url&&url.trim()){
+    const t = new BABYLON.Texture(url,scene);
+    if(g.alpha){ t.hasAlpha=true; m.useAlphaFromDiffuseTexture=true; m.hasAlpha=true; }
+    m.diffuseTexture = t; m.diffuseColor = new BABYLON.Color3(1,1,1);
+  } else { m.diffuseTexture = null; }
+  m.backFaceCulling = false; g.textureUrl = url||'';
+}
+function makeStoneTexture(palette, id){
+  const size=256, cv=document.createElement('canvas'); cv.width=size; cv.height=size;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle=palette.base; ctx.fillRect(0,0,size,size);
+  for(let i=0;i<300;i++){
+    ctx.beginPath();
+    ctx.strokeStyle=Math.random()>0.55?palette.hi:palette.lo;
+    ctx.lineWidth=1+Math.random()*2.5;
+    const x=Math.random()*size, y=Math.random()*size;
+    ctx.moveTo(x,y); ctx.lineTo(x+(Math.random()-.5)*45,y+(Math.random()-.5)*45);
+    ctx.stroke();
+  }
+  for(let i=0;i<600;i++){
+    ctx.fillStyle=`rgba(10,10,20,${Math.random()*0.35})`;
+    ctx.beginPath(); ctx.arc(Math.random()*size,Math.random()*size,1+Math.random()*4,0,2*Math.PI); ctx.fill();
+  }
+  const dt=new BABYLON.DynamicTexture('stone_'+id,{width:size,height:size},scene);
+  dt.getContext().drawImage(cv,0,0); dt.update();
+  dt.wrapU=BABYLON.Texture.REPEAT; dt.wrapV=BABYLON.Texture.REPEAT;
+  return dt;
+}
+function makeStoneMat(matId, colorKey, urlOrNull){
+  const m=new BABYLON.StandardMaterial(matId, scene);
+  m.specularColor=new BABYLON.Color3(0.06,0.06,0.08);
+  m.backFaceCulling=false;
+  if(urlOrNull && urlOrNull.trim()){
+    m.diffuseTexture=new BABYLON.Texture(urlOrNull.trim(), scene);
+    m.diffuseTexture.wrapU=m.diffuseTexture.wrapV=BABYLON.Texture.REPEAT;
+  } else {
+    m.diffuseTexture=makeStoneTexture(STONE_PALETTES[colorKey]||STONE_PALETTES.gray, matId);
+  }
+  return m;
+}
+
+// ── ARCH & BASIC SHAPE BUILDERS ───────────────────────────────────────────────
+function buildArchMesh(id){
+  const segs=32, R=1.0, tube=0.22, depth=0.35;
+  const positions=[], indices=[], uvs=[];
+  const csW=depth, csH=tube*2;
+  for(let i=0;i<=segs;i++){
+    const t=i/segs, angle=Math.PI*t;
+    const cx=R*Math.cos(angle), cy=R*Math.sin(angle);
+    const nx=Math.cos(angle), ny=Math.sin(angle);
+    const corners=[
+      {x:cx+nx*(-csH/2), y:cy+ny*(-csH/2), z:-csW/2},
+      {x:cx+nx*( csH/2), y:cy+ny*( csH/2), z:-csW/2},
+      {x:cx+nx*( csH/2), y:cy+ny*( csH/2), z: csW/2},
+      {x:cx+nx*(-csH/2), y:cy+ny*(-csH/2), z: csW/2},
+    ];
+    corners.forEach((c,j)=>{ positions.push(c.x,c.y,c.z); uvs.push(t,j/3); });
+  }
+  for(let i=0;i<segs;i++){
+    const base=i*4, next=(i+1)*4;
+    for(let f=0;f<4;f++){
+      const a=base+f, b=base+(f+1)%4, c=next+(f+1)%4, d=next+f;
+      indices.push(a,b,c, a,c,d);
+    }
+  }
+  const b0=0; indices.push(b0,b0+1,b0+2, b0,b0+2,b0+3);
+  const b1=segs*4; indices.push(b1+2,b1+1,b1, b1+3,b1+2,b1);
+  const vd=new BABYLON.VertexData(), nrms=[];
+  BABYLON.VertexData.ComputeNormals(positions,indices,nrms);
+  vd.positions=positions; vd.indices=indices; vd.normals=nrms; vd.uvs=uvs;
+  const mesh=new BABYLON.Mesh(id,scene);
+  vd.applyToMesh(mesh,true); mesh.backFaceCulling=false;
+  return mesh;
+}
+function archProfile(style, radio, alturaRecta, steps){
+  const pts=[];
+  if(style==='roman'){
+    for(let i=0;i<=steps;i++){ const a=Math.PI*(1-i/steps); pts.push({x:Math.cos(a)*radio,y:alturaRecta+radio+Math.sin(a)*radio}); }
+  } else if(style==='gothic'){
+    const cx=radio*0.5, half=Math.floor(steps/2);
+    const r2=Math.sqrt(cx*cx+(radio*1.15)*(radio*1.15));
+    for(let i=0;i<=half;i++){ const ang=Math.PI+(Math.PI/2-Math.PI)*(i/half); pts.push({x:-cx+Math.cos(ang)*r2,y:alturaRecta+Math.sin(ang)*r2}); }
+    for(let i=1;i<=half;i++){ const ang=Math.PI/2+(0-Math.PI/2)*(i/half); pts.push({x:cx+Math.cos(ang)*r2,y:alturaRecta+Math.sin(ang)*r2}); }
+  } else if(style==='ogee'){
+    for(let i=0;i<=steps;i++){
+      const t=i/steps, x=-radio+t*2*radio, nx=x/radio;
+      pts.push({x, y:alturaRecta+radio*(1-Math.abs(nx))*1.3+radio*0.4*(1-nx*nx)*Math.cos(nx*Math.PI*0.5)});
+    }
+  } else {
+    pts.push({x:-radio,y:alturaRecta+radio*0.15},{x:radio,y:alturaRecta+radio*0.15});
+  }
+  return pts;
+}
+
+function mkG(type,meshFn,alpha){
+  const id=type+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);
+  const mesh=meshFn(id);
+  mesh.material=newMat(id,COLS[type]||'#aaaaaa',alpha);
+  const g={id,type,name:type,meshes:[mesh],textureUrl:'',alpha:!!alpha};
+  groups.push(g);
+  return g;
+}
+
+// ── SPECIAL OBJECT REBUILDERS ─────────────────────────────────────────────────
+function applyTransform(node, tr){
+  if(!tr) return;
+  node.position.set(tr.px||0,tr.py||0,tr.pz||0);
+  node.rotation.set(tr.rx||0,tr.ry||0,tr.rz||0);
+  node.scaling.set(tr.sx!=null?tr.sx:1, tr.sy!=null?tr.sy:1, tr.sz!=null?tr.sz:1);
+}
+
+function rebuildSpecial(id, type, p, tr){
+  const root = new BABYLON.TransformNode(id, scene);
+  applyTransform(root, tr);
+  const allMeshes = [];
+  const addM = (m,mat)=>{ m.material=mat; m.parent=root; m.isPickable=true; allMeshes.push(m); return m; };
+
+  if(type==='arco'){
+    const radio=p.radio||1.0, tube=p.tube||0.22, depth=p.depth||0.35, alpha=p.alpha||1.0;
+    const style=p.style||'roman', color=p.color||'gray', texUrl=p.texUrl||'';
+    const mat=makeStoneMat(id+'_m',color,texUrl);
+    if(alpha<1){ mat.alpha=alpha; mat.transparencyMode=BABYLON.Material.MATERIAL_ALPHABLEND; }
+    const alturaRecta=radio*0.5, profile=archProfile(style,radio,alturaRecta,style==='flat'?2:28);
+    [-radio,radio].forEach(lx=>{
+      const leg=BABYLON.MeshBuilder.CreateBox(id+'_leg'+lx,{width:tube*1.8,height:alturaRecta+tube,depth},scene);
+      leg.position.set(lx,(alturaRecta+tube)/2-tube/2,0); addM(leg,mat);
+    });
+    for(let i=0;i<profile.length-1;i++){
+      const p0=profile[i],p1=profile[i+1],dx=p1.x-p0.x,dy=p1.y-p0.y;
+      const dv=BABYLON.MeshBuilder.CreateBox(id+'_dv'+i,{width:Math.hypot(dx,dy)+0.01,height:tube*1.6,depth},scene);
+      dv.position.set((p0.x+p1.x)/2,(p0.y+p1.y)/2,0); dv.rotation.z=Math.atan2(dy,dx); addM(dv,mat);
+    }
+    const apex=profile[Math.floor(profile.length/2)];
+    const ks=BABYLON.MeshBuilder.CreateBox(id+'_ks',{width:tube*2.0,height:tube*2.2,depth:depth+0.04},scene);
+    ks.position.set(apex.x,apex.y,0.01); addM(ks,mat);
+  } else if(type==='columna'){
+    const totalH=p.totalH||4.5, fusR=p.fusR||0.28, entasis=p.entasis||0.06, capType=p.capType||'doric';
+    const color=p.color||'gray', texUrl=p.texUrl||'';
+    const matShaft=makeStoneMat(id+'_ms',color,texUrl), matBase=makeStoneMat(id+'_mb',color,texUrl);
+    const baseH=totalH*0.07, baseD=fusR*2.9, pedH=totalH*0.09, pedD=fusR*2.5, shaftH=totalH*0.74, neckH=totalH*0.03, capitH=totalH*0.10;
+    addM(BABYLON.MeshBuilder.CreateBox(id+'_base',{width:baseD,height:baseH,depth:baseD},scene),matBase).position.y=baseH/2;
+    addM(BABYLON.MeshBuilder.CreateTorus(id+'_tb',{diameter:pedD,thickness:pedH*0.35,tessellation:40},scene),matShaft).position.y=baseH+pedH*0.3;
+    const segs=12, segH=shaftH/segs, yS=baseH+pedH*0.6;
+    for(let s=0;s<segs;s++){
+      const t0=s/segs,t1=(s+1)/segs;
+      const eF0=1+entasis*(1-Math.pow(2*t0-0.65,2)), eF1=1+entasis*(1-Math.pow(2*t1-0.65,2));
+      const seg=BABYLON.MeshBuilder.CreateCylinder(id+'_fs'+s,{height:segH+0.002,diameterBottom:fusR*2*Math.max(0.55,eF0),diameterTop:fusR*2*Math.max(0.55,eF1),tessellation:32},scene);
+      seg.position.y=yS+s*segH+segH/2; addM(seg,matShaft);
+    }
+    addM(BABYLON.MeshBuilder.CreateCylinder(id+'_nk',{height:neckH,diameter:fusR*2.2,tessellation:32},scene),matShaft).position.y=yS+shaftH+neckH/2;
+    const yC=yS+shaftH+neckH;
+    const echH=capitH*0.38, echR=fusR*2.0;
+    addM(BABYLON.MeshBuilder.CreateCylinder(id+'_ech',{height:echH,diameterBottom:fusR*2.4,diameterTop:echR,tessellation:40},scene),matShaft).position.y=yC+echH/2;
+    addM(BABYLON.MeshBuilder.CreateBox(id+'_ab',{width:echR*1.12,height:capitH*0.42,depth:echR*1.12},scene),matBase).position.y=yC+echH+capitH*0.21;
+  } else if(type==='paredarco'){
+    const anchoTotal=p.anchoTotal||5.8, altoTotal=p.altoTotal||4.2, profundidad=p.profundidad||0.5;
+    const anchoHueco=p.anchoHueco||1.8, anchoSillar=p.anchoSillar||0.38, altoSillar=anchoSillar*0.72;
+    const style=p.style||'roman', color=p.color||'gray', texUrl=p.texUrl||'';
+    const radioArco=anchoHueco/2, alturaRecta=style==='flat'?radioArco*0.05:radioArco;
+    const matWall=makeStoneMat(id+'_mw',color,texUrl), matVault=makeStoneMat(id+'_mv',color,texUrl);
+    const profilePts=archProfile(style,radioArco,alturaRecta,48);
+    const insideArch=(x,y)=>{
+      if(y<alturaRecta&&Math.abs(x)<radioArco) return true;
+      if(y>=alturaRecta){
+        for(let i=0;i<profilePts.length-1;i++){
+          const p0=profilePts[i],p1=profilePts[i+1];
+          if(x>=Math.min(p0.x,p1.x)&&x<=Math.max(p0.x,p1.x)&&Math.abs(p1.x-p0.x)>0.0001){
+            const t=(x-p0.x)/(p1.x-p0.x);
+            if(y<p0.y+t*(p1.y-p0.y)) return true;
+          }
+        }
+      }
+      return false;
+    };
+    const mA=anchoSillar/2, iniX=-anchoTotal/2, finX=anchoTotal/2;
+    for(let j=0;j<60;j++){
+      const y=j*altoSillar+altoSillar/2; if(y>altoTotal) break;
+      const offX=(j%2===1)?mA:0;
+      for(let i=Math.ceil((iniX-offX)/anchoSillar);i<=Math.floor((finX-offX)/anchoSillar);i++){
+        const x=i*anchoSillar+mA+offX;
+        if(x+mA>finX||x-mA<iniX||insideArch(x,y)) continue;
+        const b=BABYLON.MeshBuilder.CreateBox(id+'_b'+j+'_'+i,{width:anchoSillar-0.012,height:altoSillar-0.012,depth:profundidad},scene);
+        b.position.set(x,y,0); addM(b,matWall);
+      }
+    }
+    const vThick=anchoSillar*0.78;
+    for(let i=0;i<profilePts.length-1;i++){
+      const p0=profilePts[i],p1=profilePts[i+1],dx=p1.x-p0.x,dy=p1.y-p0.y,sl=Math.hypot(dx,dy);
+      if(sl<0.01) continue;
+      const dv=BABYLON.MeshBuilder.CreateBox(id+'_dv'+i,{width:sl+0.005,height:vThick,depth:profundidad+0.05},scene);
+      dv.position.set((p0.x+p1.x)/2,(p0.y+p1.y)/2,0.018); dv.rotation.z=Math.atan2(dy,dx); addM(dv,matVault);
+    }
+  }
+  groups.push({id,type,name:type,meshes:allMeshes,allMeshes,groupNode:root});
+}
+
+// ── DUNGEON REBUILDER ─────────────────────────────────────────────────────────
+function mkRng(seed){
+  let s=seed>>>0;
+  return ()=>{ s+=0x6D2B79F5; let t=s; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; };
+}
+function bspSplit(node, rng, minSize, depth){
+  const {x,y,w,h}=node;
+  if(depth<=0||w<minSize*2.2||h<minSize*2.2){ node.leaf=true; return; }
+  const horiz=w/h<1.1?true:(h/w<1.1?false:rng()<0.5);
+  if(horiz){ const sp=Math.floor(minSize+rng()*(h-minSize*2)); node.a={x,y,w,h:sp}; node.b={x,y:y+sp,w,h:h-sp}; }
+  else { const sp=Math.floor(minSize+rng()*(w-minSize*2)); node.a={x,y,w:sp,h}; node.b={x:x+sp,y,w:w-sp,h}; }
+  bspSplit(node.a,rng,minSize,depth-1); bspSplit(node.b,rng,minSize,depth-1);
+}
+function bspLeaves(n,out){ if(n.leaf){out.push(n);return;} if(n.a)bspLeaves(n.a,out); if(n.b)bspLeaves(n.b,out); }
+function rebuildDungeon(id, p, tr){
+  const seed=p.seed||42, mapSize=p.mapSize||60, nRooms=p.nRooms||8;
+  const wallH=p.wallH||3.5, wallT=p.wallT||0.5, colorKey=p.colorKey||'gray';
+  const rng=mkRng(seed), cellSz=1.2;
+  const root2d={x:2,y:2,w:mapSize-4,h:mapSize-4};
+  bspSplit(root2d,rng,Math.max(4,Math.floor(mapSize/nRooms*0.8)),Math.ceil(Math.log2(nRooms))+1);
+  const leaves=[]; bspLeaves(root2d,leaves);
+  const rooms=leaves.map(l=>{
+    const px=2+Math.floor(rng()), py=2+Math.floor(rng());
+    return {x:l.x+px,y:l.y+py,w:Math.max(4,l.w-px*2-Math.floor(rng()*2)),h:Math.max(4,l.h-py*2-Math.floor(rng()*2))};
+  }).slice(0,nRooms);
+  const sorted=[...rooms].sort((a,b)=>(a.x+a.w/2)-(b.x+b.w/2));
+  const corrs=[];
+  for(let i=0;i<sorted.length-1;i++){
+    const a=sorted[i],b=sorted[i+1];
+    const ax=Math.floor(a.x+a.w/2),ay=Math.floor(a.y+a.h/2),bx=Math.floor(b.x+b.w/2),by=Math.floor(b.y+b.h/2);
+    if(rng()<0.5){ corrs.push({x1:ax,y1:ay,x2:bx,y2:ay,w:2},{x1:bx,y1:ay,x2:bx,y2:by,w:2}); }
+    else { corrs.push({x1:ax,y1:ay,x2:ax,y2:by,w:2},{x1:ax,y1:by,x2:bx,y2:by,w:2}); }
+  }
+  const grid=Array.from({length:mapSize},()=>new Uint8Array(mapSize));
+  rooms.forEach(r=>{ for(let gy=r.y;gy<r.y+r.h;gy++) for(let gx=r.x;gx<r.x+r.w;gx++) if(gy>=0&&gy<mapSize&&gx>=0&&gx<mapSize) grid[gy][gx]=1; });
+  corrs.forEach(c=>{
+    const hw=1,x1=Math.min(c.x1,c.x2),x2=Math.max(c.x1,c.x2),y1=Math.min(c.y1,c.y2),y2=Math.max(c.y1,c.y2);
+    for(let gy=y1-hw;gy<=y2+hw;gy++) for(let gx=x1-hw;gx<=x2+hw;gx++) if(gy>=0&&gy<mapSize&&gx>=0&&gx<mapSize&&!grid[gy][gx]) grid[gy][gx]=2;
+  });
+  const isF=c=>c===1||c===2;
+  const gRoot=new BABYLON.TransformNode(id,scene); applyTransform(gRoot,tr);
+  const allMeshes=[];
+  const wallMat=makeStoneMat('dng_wall_'+id,colorKey,p.wallTex||'');
+
+  // Horizontal walls
+  for(let gy=0;gy<mapSize;gy++){
+    let run=null;
+    for(let gx=0;gx<=mapSize;gx++){
+      const need=gx<mapSize&&!isF(grid[gy][gx])&&((gy>0&&isF(grid[gy-1][gx]))||(gy<mapSize-1&&isF(grid[gy+1][gx])));
+      if(need){ if(!run)run={x1:gx,y:gy,x2:gx}; else run.x2=gx; }
+      else if(run){
+        const len=(run.x2-run.x1+1)*cellSz+wallT;
+        const b=BABYLON.MeshBuilder.CreateBox('dng_wh_'+gy+'_'+run.x1,{width:len,height:wallH,depth:wallT},scene);
+        b.position.set((run.x1+run.x2)/2*cellSz,wallH/2,run.y*cellSz);
+        b.material=wallMat; b.parent=gRoot; b.isPickable=true; b.checkCollisions=true; allMeshes.push(b); run=null;
+      }
+    }
+  }
+  // Vertical walls
+  for(let gx=0;gx<mapSize;gx++){
+    let run=null;
+    for(let gy=0;gy<=mapSize;gy++){
+      const need=gy<mapSize&&!isF(grid[gy][gx])&&((gx>0&&isF(grid[gy][gx-1]))||(gx<mapSize-1&&isF(grid[gy][gx+1])));
+      if(need){ if(!run)run={y1:gy,x:gx,y2:gy}; else run.y2=gy; }
+      else if(run){
+        const len=(run.y2-run.y1+1)*cellSz+wallT;
+        const b=BABYLON.MeshBuilder.CreateBox('dng_wv_'+gx+'_'+run.y1,{width:wallT,height:wallH,depth:len},scene);
+        b.position.set(run.x*cellSz,wallH/2,(run.y1+run.y2)/2*cellSz);
+        b.material=wallMat; b.parent=gRoot; b.isPickable=true; b.checkCollisions=true; allMeshes.push(b); run=null;
+      }
+    }
+  }
+  // Floor
+  const pal=STONE_PALETTES[p.floorColor||'gray']||STONE_PALETTES.gray;
+  const fMat=new BABYLON.StandardMaterial('dng_fmat_'+id,scene);
+  if(p.floorTex&&p.floorTex.trim()){ const t=new BABYLON.Texture(p.floorTex.trim(),scene); t.wrapU=t.wrapV=BABYLON.Texture.REPEAT; fMat.diffuseTexture=t; }
+  else { fMat.diffuseTexture=makeStoneTexture(pal,'fl_'+id); }
+  fMat.specularColor=new BABYLON.Color3(0.04,0.04,0.06);
+  const visited=new Set();
+  for(let gy=0;gy<mapSize;gy++){
+    for(let gx=0;gx<mapSize;gx++){
+      if(!isF(grid[gy][gx])||visited.has(gy*mapSize+gx)) continue;
+      let minX=gx,maxX=gx,minY=gy,maxY=gy; const q=[{x:gx,y:gy}]; visited.add(gy*mapSize+gx);
+      while(q.length){
+        const {x,y}=q.shift(); minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y);
+        [[x+1,y],[x-1,y],[x,y+1],[x,y-1]].forEach(([nx,ny])=>{
+          if(nx>=0&&nx<mapSize&&ny>=0&&ny<mapSize&&isF(grid[ny][nx])&&!visited.has(ny*mapSize+nx)){ visited.add(ny*mapSize+nx); q.push({x:nx,y:ny}); }
+        });
+      }
+      const fl=BABYLON.MeshBuilder.CreateGround('dng_fl_'+gx+'_'+gy,{width:(maxX-minX+1)*cellSz,height:(maxY-minY+1)*cellSz},scene);
+      fl.position.set((minX+maxX)/2*cellSz,0.01,(minY+maxY)/2*cellSz);
+      fl.material=fMat; fl.parent=gRoot; fl.isPickable=false; allMeshes.push(fl);
+    }
+  }
+  groups.push({id,type:'dungeon',name:'Mazmorra',meshes:allMeshes,allMeshes,groupNode:gRoot});
+
+  // Colocar al jugador en el centro de la primera sala
+  if(rooms[0] && playerMesh){
+    playerMesh.position.set((rooms[0].x+rooms[0].w/2)*cellSz, 0.95, (rooms[0].y+rooms[0].h/2)*cellSz);
+  }
+}
+
+// ── LOAD SAVED SCENE (localStorage) ───────────────────────────────────────────
+function loadScene(){
+  const rawStr = localStorage.getItem(SK);
+  if(!rawStr) return;
+  try{
+    const {tr,ids} = JSON.parse(rawStr);
+    for(const id of (ids||[])){
+      const t = tr[id]; if(!t) continue;
+      if(t.type==='glb'||t.type==='group') continue;
+      if(t.type==='dungeon'&&t.params){ rebuildDungeon(id,t.params,t); continue; }
+      if((t.type==='columna'||t.type==='arco'||t.type==='paredarco')&&t.params){ rebuildSpecial(id,t.type,t.params,t); continue; }
+      const p = t.pos||{x:0,y:0,z:0};
+      const mkm = fn=>{
+        const m=fn(id);
+        if(t.sc) m.scaling=new BABYLON.Vector3(t.sc.x,t.sc.y,t.sc.z);
+        if(t.rx!==undefined) m.rotation.x=t.rx;
+        if(t.ry!==undefined) m.rotation.y=t.ry;
+        if(t.rz!==undefined) m.rotation.z=t.rz;
+        return m;
+      };
+      let g=null;
+      if(t.type==='sphere') g=mkG('sphere',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateSphere(id3,{diameter:1.6,segments:32},scene);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='cube') g=mkG('cube',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateBox(id3,{size:1},scene);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='cylinder') g=mkG('cylinder',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateCylinder(id3,{height:1.8,diameterTop:1.2,diameterBottom:1.2,tessellation:32},scene);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='cone') g=mkG('cone',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateCylinder(id3,{height:1.5,diameterTop:0,diameterBottom:1.4,tessellation:32},scene);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='torus') g=mkG('torus',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateTorus(id3,{radius:0.8,tube:0.28,tessellation:48},scene);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='capsule') g=mkG('capsule',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateCapsule(id3,{height:2,radius:0.5},scene);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='disc') g=mkG('disc',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateDisc(id3,{radius:0.8,tessellation:32},scene);m.position.set(p.x,p.y,p.z);m.backFaceCulling=false;return m;}),t.alpha);
+      else if(t.type==='arch') g=mkG('arch',id2=>mkm(id3=>{const m=buildArchMesh(id3);m.position.set(p.x,p.y,p.z);return m;}),t.alpha);
+      else if(t.type==='plane'||t.type==='planeLarge'){ const w=t.type==='planeLarge'?8:2; g=mkG(t.type,id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreatePlane(id3,{width:w,height:w},scene);m.position.set(p.x,p.y,p.z);m.backFaceCulling=false;return m;}),t.alpha); }
+      else if(t.type==='ground') g=mkG('ground',id2=>mkm(id3=>{const m=BABYLON.MeshBuilder.CreateGround(id3,{width:20,height:20},scene);m.position.set(p.x,p.y,p.z);return m;}),false);
+      if(g){
+        g.id=id; g.name=t.name||g.name;
+        if(g.meshes[0]&&g.meshes[0].material){
+          const mat=g.meshes[0].material;
+          try{ if(t.col&&!t.tex) mat.diffuseColor=BABYLON.Color3.FromHexString(t.col); }catch(e){}
+          if(t.matAlpha!=null) mat.alpha=t.matAlpha;
+          if(t.spec!=null) mat.specularColor=new BABYLON.Color3(t.spec,t.spec,t.spec);
+        }
+        if(t.tex) applyTex(g,t.tex);
+        if(t.dp&&g.meshes[0]){
+          try{
+            const mesh=g.meshes[0], vd2=BABYLON.VertexData.ExtractFromMesh(mesh);
+            if(vd2&&vd2.indices){
+              const nrms=[]; BABYLON.VertexData.ComputeNormals(t.dp,vd2.indices,nrms);
+              const vd3=new BABYLON.VertexData(); vd3.positions=t.dp; vd3.indices=vd2.indices; vd3.normals=nrms; vd3.applyToMesh(mesh);
+            }
+          }catch(e){}
+        }
+      }
+    }
+  }catch(e){ console.warn('Error cargando escena:', e); }
+}
+
+// ── RESTORE GLB MODELS (IndexedDB) ────────────────────────────────────────────
+function restoreGLBs(){
+  return new Promise(resolve=>{
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(IDB_STORE, {keyPath:'id'});
+    req.onerror = ()=>resolve();
+    req.onsuccess = e => {
+      idb = e.target.result;
+      const tx = idb.transaction(IDB_STORE,'readonly');
+      const getAll = tx.objectStore(IDB_STORE).getAll();
+      getAll.onerror = ()=>resolve();
+      getAll.onsuccess = async ()=>{
+        const entries = getAll.result||[];
+        for(const entry of entries){
+          await new Promise(res=>{
+            const blobUrl = URL.createObjectURL(new Blob([entry.buf],{type:'model/gltf-binary'}));
+            BABYLON.SceneLoader.ImportMesh('','',blobUrl,scene,meshes=>{
+              URL.revokeObjectURL(blobUrl);
+              if(!meshes||!meshes.length){ res(); return; }
+              const geo = meshes.filter(m=>m.getTotalVertices&&m.getTotalVertices()>0);
+              const useMeshes = geo.length?geo:meshes;
+              let minV=new BABYLON.Vector3(1e9,1e9,1e9), maxV=new BABYLON.Vector3(-1e9,-1e9,-1e9);
+              useMeshes.forEach(m=>{
+                try{ m.computeWorldMatrix(true); m.refreshBoundingInfo(); const bb=m.getBoundingInfo().boundingBox; minV=BABYLON.Vector3.Minimize(minV,bb.minimumWorld); maxV=BABYLON.Vector3.Maximize(maxV,bb.maximumWorld); }catch(e){}
+              });
+              const sz=maxV.subtract(minV), maxD=Math.max(sz.x,sz.y,sz.z)||1;
+              const autoSc=(maxD>0.01&&maxD<1e7)?(3/maxD):1;
+              const center=minV.add(maxV).scale(0.5);
+              const rootNode=new BABYLON.TransformNode('glb_'+entry.id,scene);
+              useMeshes.forEach(m=>{ try{ const abs=m.getAbsolutePosition().clone(); m.parent=rootNode; m.position=abs.subtract(center); m.isPickable=true; }catch(e){} });
+              const tr=entry.transform;
+              if(tr) applyTransform(rootNode,{px:tr.px,py:tr.py,pz:tr.pz,rx:tr.rx,ry:tr.ry,rz:tr.rz,sx:tr.sx!=null?tr.sx:autoSc,sy:tr.sy!=null?tr.sy:autoSc,sz:tr.sz!=null?tr.sz:autoSc});
+              else rootNode.scaling.setAll(autoSc);
+              groups.push({id:entry.id,type:'glb',name:entry.name,meshes:useMeshes,allMeshes:meshes,groupNode:rootNode});
+              res();
+            },null,()=>{ URL.revokeObjectURL(blobUrl); res(); },'.glb');
+          });
+        }
+        resolve();
+      };
+    };
+  });
+}
+
+// ── PLAYER (3ª persona + ISO) ─────────────────────────────────────────────────
+let playerMesh = null;
+let playerGLBRoot = null;
+let playerGLBMeshes = [];
+let playerAnimGroups = [];
+let playerYaw = 0;
+let playerIsMoving = false;
+const HVGIRL_URL = 'https://assets.babylonjs.com/meshes/HVGirl.glb';
+
+function _playAnim(name, loop){
+  if(!playerAnimGroups.length) return;
+  playerAnimGroups.forEach(ag=>{ try{ ag.stop(); }catch(e){} });
+  const ag = playerAnimGroups.find(a=>a.name.toLowerCase().includes(name.toLowerCase())) || playerAnimGroups[0];
+  try{ ag.start(loop,1.0,ag.from,ag.to,false); }catch(e){}
+}
+
+function createPlayer(){
+  playerMesh = BABYLON.MeshBuilder.CreateCapsule('player',{height:1.8,radius:0.4,tessellation:8},scene);
+  playerMesh.position = new BABYLON.Vector3(0, 0.95, 0);
+  playerMesh.isPickable = false;
+  playerMesh.isVisible = false;
+
+  BABYLON.SceneLoader.ImportMesh('','',HVGIRL_URL,scene,
+    (meshes,_ps,_sk,animGroups)=>{
+      if(!playerMesh||playerMesh.isDisposed()) return;
+      playerGLBRoot = new BABYLON.TransformNode('hvgirl_root',scene);
+      playerGLBRoot.parent = playerMesh;
+      playerGLBRoot.scaling.setAll(0.001);
+      playerGLBRoot.rotation.x = Math.PI/2;
+      playerGLBRoot.position.y = -0.9;
+      playerGLBMeshes = meshes;
+      meshes.forEach(m=>{ m.parent=playerGLBRoot; m.isPickable=false; });
+      playerAnimGroups = animGroups||[];
+      _playAnim('idle', true);
+    },
+    null,
+    ()=>{
+      if(playerMesh&&!playerMesh.isDisposed()){
+        playerMesh.isVisible = true;
+        const pm = new BABYLON.StandardMaterial('playerFB',scene);
+        pm.diffuseColor = new BABYLON.Color3(0.2,0.6,1.0); pm.alpha = 0.8;
+        playerMesh.material = pm;
+      }
+    },
+    '.glb'
+  );
+}
+
+// Cambiar personaje GLB
+document.getElementById('playerGlbFI').addEventListener('change', e=>{
+  const file = e.target.files[0]; if(!file) return;
+  const url = URL.createObjectURL(file);
+  playerGLBMeshes.forEach(m=>{ try{ if(!m.isDisposed()) m.dispose(); }catch(err){} });
+  playerGLBMeshes = [];
+  if(playerGLBRoot){ try{ playerGLBRoot.dispose(); }catch(err){} playerGLBRoot=null; }
+  if(playerMesh) playerMesh.isVisible = false;
+  showToast('⏳ Cargando personaje…', 3000);
+  BABYLON.SceneLoader.ImportMesh('', url, '', scene, (meshes,_ps,_sk,animGroups)=>{
+    if(!playerMesh||playerMesh.isDisposed()) return;
+    playerGLBRoot = new BABYLON.TransformNode('custom_player_root',scene);
+    playerGLBRoot.parent = playerMesh;
+    let minY=Infinity, maxY=-Infinity;
+    meshes.forEach(m=>{
+      m.computeWorldMatrix(true); m.refreshBoundingInfo();
+      const bb=m.getBoundingInfo().boundingBox;
+      minY=Math.min(minY,bb.minimumWorld.y); maxY=Math.max(maxY,bb.maximumWorld.y);
+    });
+    const sc = 1.8 / ((maxY-minY)||1);
+    playerGLBRoot.scaling.setAll(sc);
+    playerGLBRoot.position.y = -0.9;
+    meshes.forEach(m=>{ m.parent=playerGLBRoot; m.isPickable=false; });
+    playerGLBMeshes = meshes;
+    playerAnimGroups.forEach(ag=>{ try{ ag.stop(); }catch(err){} });
+    playerAnimGroups = animGroups||[];
+    if(playerAnimGroups.length) playerAnimGroups[0].play(true);
+    showToast('✅ Personaje cargado');
+    URL.revokeObjectURL(url);
+  }, null, ()=>{ showToast('❌ Error al cargar GLB'); URL.revokeObjectURL(url); });
+  e.target.value = '';
+});
+
+// ── FIREBALL SYSTEM ───────────────────────────────────────────────────────────
+const fireballs = [];
+const FIREBALL_SPEED = 18, FIREBALL_RADIUS = 0.22, FIREBALL_LIFE = 3.5;
+
+function shootFireball(){
+  if(!playerMesh) return;
+  const origin = playerMesh.position.clone(); origin.y += 1.1;
+  let dir;
+  if(isoMode && isoMoveTarget){
+    dir = new BABYLON.Vector3(isoMoveTarget.x-playerMesh.position.x,0,isoMoveTarget.z-playerMesh.position.z).normalize();
+  } else {
+    const f = cam.getForwardRay().direction;
+    dir = new BABYLON.Vector3(f.x,0,f.z).normalize();
+    if(dir.length()<0.01) dir = new BABYLON.Vector3(0,0,1);
+  }
+  const ball = BABYLON.MeshBuilder.CreateSphere('fb_'+Date.now(),{diameter:FIREBALL_RADIUS*2,segments:8},scene);
+  ball.position.copyFrom(origin); ball.isPickable = false;
+  const mat = new BABYLON.StandardMaterial('fb_mat_'+Date.now(),scene);
+  mat.diffuseColor = new BABYLON.Color3(1,0.4,0.05);
+  mat.emissiveColor = new BABYLON.Color3(1,0.3,0);
+  mat.alpha = 0.92; ball.material = mat;
+
+  const light = new BABYLON.PointLight('fb_l_'+Date.now(),origin.clone(),scene);
+  light.diffuse = new BABYLON.Color3(1,0.5,0.1); light.intensity = 2.5; light.range = 5;
+
+  const ps = new BABYLON.ParticleSystem('fb_ps_'+Date.now(),80,scene);
+  const sz=16, cv=document.createElement('canvas'); cv.width=sz; cv.height=sz;
+  const ctx=cv.getContext('2d'), gr=ctx.createRadialGradient(sz/2,sz/2,0,sz/2,sz/2,sz/2);
+  gr.addColorStop(0,'rgba(255,255,200,1)'); gr.addColorStop(0.4,'rgba(255,120,20,0.8)'); gr.addColorStop(1,'rgba(200,40,0,0)');
+  ctx.fillStyle=gr; ctx.fillRect(0,0,sz,sz);
+  const dt=new BABYLON.DynamicTexture('fb_t_'+Date.now(),{width:sz,height:sz},scene);
+  dt.getContext().drawImage(cv,0,0); dt.update();
+  ps.particleTexture=dt; ps.emitter=ball;
+  ps.minEmitBox=ps.maxEmitBox=BABYLON.Vector3.Zero();
+  ps.color1=new BABYLON.Color4(1,0.6,0.1,1); ps.color2=new BABYLON.Color4(1,0.2,0,0.8); ps.colorDead=new BABYLON.Color4(0.5,0.1,0,0);
+  ps.minSize=0.08; ps.maxSize=0.22; ps.minLifeTime=0.12; ps.maxLifeTime=0.3; ps.emitRate=120;
+  ps.direction1=new BABYLON.Vector3(-0.5,-0.5,-0.5); ps.direction2=new BABYLON.Vector3(0.5,0.5,0.5);
+  ps.minEmitPower=0.2; ps.maxEmitPower=0.6; ps.blendMode=BABYLON.ParticleSystem.BLENDMODE_ADD;
+  ps.start();
+
+  fireballs.push({ball,light,ps,dir:dir.clone(),life:FIREBALL_LIFE});
+}
+window.shootFireball = shootFireball;
+
+function _destroyFireball(fb){
+  try{ fb.ps.stop(); setTimeout(()=>{ try{ fb.ps.dispose(); }catch(e){} },400); }catch(e){}
+  try{ fb.ball.dispose(); }catch(e){}
+  try{ fb.light.dispose(); }catch(e){}
+}
+scene.onBeforeRenderObservable.add(()=>{
+  if(!fireballs.length) return;
+  const dt = engine.getDeltaTime()/1000;
+  for(let i=fireballs.length-1;i>=0;i--){
+    const fb = fireballs[i]; fb.life -= dt;
+    if(fb.life<=0){ _destroyFireball(fb); fireballs.splice(i,1); continue; }
+    fb.ball.position.addInPlace(fb.dir.scale(FIREBALL_SPEED*dt));
+    fb.light.position.copyFrom(fb.ball.position);
+    const ray = new BABYLON.Ray(fb.ball.position, fb.dir, FIREBALL_SPEED*dt*2+FIREBALL_RADIUS);
+    const hit = scene.pickWithRay(ray, m=>m.isPickable && m!==playerMesh && !m.name.startsWith('fb_'));
+    if(hit && hit.hit && hit.pickedMesh){ _destroyFireball(fb); fireballs.splice(i,1); }
+  }
+});
+
+// ── DOOR INTERACTION ──────────────────────────────────────────────────────────
+const _dungeonDoors = [];
+function playerUse(){
+  if(!playerMesh) return;
+  let nearest=null, nearDist=Infinity;
+  _dungeonDoors.forEach(d=>{
+    if(!d.mesh||d.mesh.isDisposed()) return;
+    const dist = BABYLON.Vector3.Distance(playerMesh.position, d.mesh.position);
+    if(dist<2.5 && dist<nearDist){ nearDist=dist; nearest=d; }
+  });
+  if(!nearest){ showToast('🚪 No hay nada cerca', 1300); return; }
+  nearest.open = !nearest.open;
+  nearest.targetRot = nearest.open ? Math.PI/2 : 0;
+  showToast(nearest.open ? '🚪 Puerta abierta' : '🚪 Puerta cerrada', 1200);
+}
+window.playerUse = playerUse;
+
+// ── ISO CAMERA & CLICK-TO-MOVE ────────────────────────────────────────────────
+let isoMoveTarget = null, isoMoving = false, isoTargetMarker = null;
+const occludedMats = new Map();
+
+function restoreOccluded(){
+  occludedMats.forEach((saved,mat)=>{
+    try{ mat.alpha=saved.origAlpha; if(saved.origTransMode!==undefined) mat.transparencyMode=saved.origTransMode; }catch(e){}
+  });
+  occludedMats.clear();
+}
+function updateOcclusion(){
+  if(!isoMode||!playerMesh){ restoreOccluded(); return; }
+  const pPos=playerMesh.position.clone(); pPos.y+=0.9;
+  const dir=cam.position.subtract(pPos).normalize(), dist=BABYLON.Vector3.Distance(pPos,cam.position);
+  const allM=[];
+  groups.forEach(g=>{ (g.allMeshes||g.meshes).forEach(m=>{ if(m&&!m.isDisposed()&&m!==playerMesh) allM.push(m); }); });
+  const prev=allM.map(m=>m.isPickable); allM.forEach(m=>{ m.isPickable=true; });
+  const hits=scene.multiPickWithRay(new BABYLON.Ray(pPos,dir,dist),m=>allM.includes(m));
+  allM.forEach((m,i)=>{ m.isPickable=prev[i]; });
+  const blocking=new Set();
+  if(hits) hits.forEach(h=>{ if(h.pickedMesh&&h.pickedMesh.material) blocking.add(h.pickedMesh.material); });
+  occludedMats.forEach((saved,mat)=>{
+    if(!blocking.has(mat)){
+      try{ mat.alpha=saved.origAlpha; if(saved.origTransMode!==undefined) mat.transparencyMode=saved.origTransMode; }catch(e){}
+      occludedMats.delete(mat);
+    }
+  });
+  blocking.forEach(mat=>{
+    if(!occludedMats.has(mat)){
+      try{ occludedMats.set(mat,{origAlpha:mat.alpha,origTransMode:mat.transparencyMode}); mat.transparencyMode=BABYLON.Material.MATERIAL_ALPHABLEND; mat.alpha=0.18; }catch(e){}
+    }
+  });
+}
+
+function showTargetMarker(x,y,z){
+  if(!isoTargetMarker||isoTargetMarker.isDisposed()){
+    isoTargetMarker=BABYLON.MeshBuilder.CreateDisc('isoTarget',{radius:0.38,tessellation:28},scene);
+    isoTargetMarker.rotation.x=Math.PI/2;
+    const mm=new BABYLON.StandardMaterial('isoTMat',scene);
+    mm.diffuseColor=new BABYLON.Color3(0.2,0.9,0.4); mm.emissiveColor=new BABYLON.Color3(0.1,0.6,0.2);
+    mm.alpha=0; mm.backFaceCulling=false; isoTargetMarker.material=mm; isoTargetMarker.isPickable=false;
+  }
+  isoTargetMarker.position.set(x,y+0.05,z); isoTargetMarker.material.alpha=0.85;
+  let t=0;
+  if(isoTargetMarker._fadeObs) isoTargetMarker._fadeObs.remove();
+  isoTargetMarker._fadeObs=scene.onBeforeRenderObservable.add(()=>{
+    t+=engine.getDeltaTime()/1200;
+    if(isoTargetMarker&&!isoTargetMarker.isDisposed()){
+      isoTargetMarker.material.alpha=Math.max(0,0.85*(1-t));
+      if(t>=1&&isoTargetMarker._fadeObs){ isoTargetMarker._fadeObs.remove(); isoTargetMarker._fadeObs=null; }
+    }
+  });
+}
+function setIsoMoveTarget(screenX,screenY){
+  if(!playerMesh||!isoMode) return;
+  const groundY=playerMesh.position.y-0.85;
+  const ray=scene.createPickingRay(screenX,screenY,BABYLON.Matrix.Identity(),cam);
+  const t=(groundY-ray.origin.y)/ray.direction.y;
+  if(t>0){
+    const hit=ray.origin.add(ray.direction.scale(t));
+    isoMoveTarget={x:hit.x,z:hit.z}; isoMoving=true;
+    showTargetMarker(hit.x,hit.y,hit.z);
+  }
+}
+
+function updateIsoUI(){
+  const b=document.getElementById('btn-iso');
+  const zi=document.getElementById('btn-iso-zoomin');
+  const zo=document.getElementById('btn-iso-zoomout');
+  b.classList.toggle('act',isoMode);
+  b.textContent=isoMode?'3P':'ISO';
+  zi.style.display=isoMode?'flex':'none';
+  zo.style.display=isoMode?'flex':'none';
+}
+document.getElementById('btn-iso').addEventListener('click',()=>{
+  isoMode=!isoMode; updateIsoUI();
+  if(!isoMode) restoreOccluded();
+  showToast(isoMode?'📐 Cámara isométrica':'🎮 Cámara 3ª persona',1400);
+});
+document.getElementById('btn-iso-zoomin').addEventListener('click',()=>{ isoZoom=Math.max(0.35,isoZoom-0.15); });
+document.getElementById('btn-iso-zoomout').addEventListener('click',()=>{ isoZoom=Math.min(2.5,isoZoom+0.15); });
+
+// ── FULLSCREEN ────────────────────────────────────────────────────────────────
+window.toggleFullscreen = function(){
+  if(!document.fullscreenElement){
+    document.documentElement.requestFullscreen().catch(()=>{});
+    document.getElementById('btnFS').textContent='✕';
+  } else {
+    document.exitFullscreen().catch(()=>{});
+    document.getElementById('btnFS').textContent='⛶';
+  }
+};
+
+// ── TOUCH / POINTER (cámara 3P + click-to-move ISO) ───────────────────────────
+let look=false, lx=0, ly=0, isPinch=false, pinchD0=0;
+function inJoystick(x,y){
+  const r=document.getElementById('joystick-wrap').getBoundingClientRect();
+  return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+}
+canvas.addEventListener('touchstart',e=>{
+  if(e.touches.length===2){
+    isPinch=true;
+    pinchD0=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    e.preventDefault();
+  } else if(isoMode&&e.touches.length===1){
+    const t=e.touches[0];
+    if(!inJoystick(t.clientX,t.clientY)){ setIsoMoveTarget(t.clientX,t.clientY); e.preventDefault(); }
+  }
+},{passive:false});
+canvas.addEventListener('touchmove',e=>{
+  if(isPinch&&e.touches.length===2){
+    const nd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    if(isoMode) isoZoom=Math.max(0.35,Math.min(2.5,isoZoom-(nd-pinchD0)*0.005));
+    pinchD0=nd; e.preventDefault();
+  }
+},{passive:false});
+canvas.addEventListener('touchend',e=>{ if(e.touches.length<2) isPinch=false; },{passive:false});
+
+canvas.addEventListener('pointerdown',e=>{
+  if(isPinch||inJoystick(e.clientX,e.clientY)) return;
+  if(isoMode){ setIsoMoveTarget(e.clientX,e.clientY); return; }
+  look=true; lx=e.clientX; ly=e.clientY;
+});
+window.addEventListener('pointermove',e=>{
+  if(!look||isPinch||isoMode) return;
+  const dx=e.clientX-lx, dy=e.clientY-ly;
+  cam.rotation.y+=dx*0.006;
+  cam.rotation.x=Math.max(-Math.PI/2.1,Math.min(Math.PI/2.1,cam.rotation.x+dy*0.006));
+  lx=e.clientX; ly=e.clientY;
+});
+window.addEventListener('pointerup',()=>{ look=false; });
+
+// ── JOYSTICK ──────────────────────────────────────────────────────────────────
+(function(){
+  const wrap=document.getElementById('joystick-wrap');
+  const knob=document.getElementById('joystick-knob');
+  const RADIUS=37; let jActive=false, jId=-1, jOx=0, jOy=0, md=false;
+  function rel(){
+    jActive=false; jId=-1; navFwd=navBk=navLt=navRt=false;
+    knob.style.transition='transform 0.12s ease'; knob.style.transform='translate(-50%,-50%)';
+    setTimeout(()=>knob.style.transition='transform 0.07s ease',130);
+  }
+  function upd(cx,cy){
+    const len=Math.hypot(cx,cy), cl=Math.min(len,RADIUS);
+    const nx=len>0?cx/len*cl:0, ny=len>0?cy/len*cl:0;
+    knob.style.transform=`translate(calc(-50% + ${nx}px),calc(-50% + ${ny}px))`;
+    const d=RADIUS*0.18; navFwd=ny<-d; navBk=ny>d; navLt=nx<-d; navRt=nx>d;
+  }
+  wrap.addEventListener('touchstart',e=>{
+    if(jActive) return; e.preventDefault(); e.stopPropagation();
+    const t=e.changedTouches[0]; jActive=true; jId=t.identifier;
+    const r=wrap.getBoundingClientRect(); jOx=r.left+r.width/2; jOy=r.top+r.height/2;
+    upd(t.clientX-jOx,t.clientY-jOy);
+  },{passive:false});
+  document.addEventListener('touchmove',e=>{
+    if(!jActive) return;
+    for(const t of e.changedTouches){ if(t.identifier===jId){ e.preventDefault(); upd(t.clientX-jOx,t.clientY-jOy); break; } }
+  },{passive:false});
+  document.addEventListener('touchend',e=>{ if(!jActive)return; for(const t of e.changedTouches){ if(t.identifier===jId){ rel(); break; } } });
+  document.addEventListener('touchcancel',e=>{ if(!jActive)return; for(const t of e.changedTouches){ if(t.identifier===jId){ rel(); break; } } });
+  wrap.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch') return; e.preventDefault(); md=true; jActive=true;
+    const r=wrap.getBoundingClientRect(); jOx=r.left+r.width/2; jOy=r.top+r.height/2;
+    upd(e.clientX-jOx,e.clientY-jOy);
+  });
+  document.addEventListener('pointermove',e=>{ if(!md||e.pointerType==='touch')return; upd(e.clientX-jOx,e.clientY-jOy); });
+  document.addEventListener('pointerup',e=>{ if(!md||e.pointerType==='touch')return; md=false; rel(); });
+})();
+
+// ── MAIN GAME LOOP ────────────────────────────────────────────────────────────
+let occFrame=0;
+scene.registerBeforeRender(()=>{
+  if(!playerMesh) return;
+  let mx=0, mz=0;
+  if(navFwd)mz+=1; if(navBk)mz-=1; if(navLt)mx-=1; if(navRt)mx+=1;
+  const joyActive = mx||mz;
+
+  if(isoMode && isoMoving && isoMoveTarget && !joyActive){
+    const dx=isoMoveTarget.x-playerMesh.position.x, dz=isoMoveTarget.z-playerMesh.position.z;
+    const dist=Math.hypot(dx,dz);
+    if(dist>0.12){ mx=dx/dist; mz=-dz/dist; } else { isoMoving=false; isoMoveTarget=null; }
+  } else if(joyActive && isoMoving){ isoMoving=false; isoMoveTarget=null; }
+
+  if(mx||mz){
+    const l=Math.hypot(mx,mz)||1; mx/=l; mz/=l;
+    let fdx, fdz;
+    if(isoMode){
+      fdx =  mx*Math.cos(ISO_ANGLE)+mz*Math.sin(ISO_ANGLE);
+      fdz = -mx*Math.sin(ISO_ANGLE)+mz*Math.cos(ISO_ANGLE);
+    } else {
+      const s=Math.sin(playerYaw), c=Math.cos(playerYaw);
+      fdx = s*mz+c*mx; fdz = c*mz-s*mx;
+    }
+    const spd = camSpd*0.8;
+    let nx=playerMesh.position.x+fdx*spd, nz=playerMesh.position.z+fdz*spd;
+    const PR=0.4;
+    for(const g of groups){
+      if(g.type==='ground') continue;
+      for(const m of g.meshes){
+        if(!m||m.isDisposed()) continue;
+        try{
+          m.refreshBoundingInfo();
+          const bb=m.getBoundingInfo().boundingBox;
+          const ex=Math.min(bb.minimumWorld.x,bb.maximumWorld.x)-PR;
+          const eX=Math.max(bb.minimumWorld.x,bb.maximumWorld.x)+PR;
+          const ez=Math.min(bb.minimumWorld.z,bb.maximumWorld.z)-PR;
+          const eZ=Math.max(bb.minimumWorld.z,bb.maximumWorld.z)+PR;
+          const eY1=Math.min(bb.minimumWorld.y,bb.maximumWorld.y)-0.1;
+          const eY2=Math.max(bb.minimumWorld.y,bb.maximumWorld.y)+0.1;
+          if(nx>ex&&nx<eX&&nz>ez&&nz<eZ&&playerMesh.position.y>eY1&&playerMesh.position.y<eY2){
+            const dL=Math.abs(nx-ex),dR=Math.abs(nx-eX),dF=Math.abs(nz-ez),dB=Math.abs(nz-eZ);
+            const minP=Math.min(dL,dR,dF,dB);
+            if(minP===dL) nx=ex; else if(minP===dR) nx=eX; else if(minP===dF) nz=ez; else nz=eZ;
+          }
+        }catch(e){}
+      }
+    }
+    playerMesh.position.x=nx; playerMesh.position.z=nz;
+    if(!playerIsMoving){ playerIsMoving=true; _playAnim('walk',true); }
+  } else if(playerIsMoving){ playerIsMoving=false; _playAnim('idle',true); }
+
+  // Seguir altura del suelo
+  const terrainM=[];
+  groups.forEach(g=>{ (g.allMeshes||g.meshes).forEach(m=>{ if(m&&!m.isDisposed()&&m!==playerMesh) terrainM.push(m); }); });
+  if(gridMesh&&!gridMesh.isDisposed()) terrainM.push(gridMesh);
+  if(terrainM.length){
+    const prev=terrainM.map(m=>m.isPickable); terrainM.forEach(m=>{ m.isPickable=true; });
+    const hit=scene.pickWithRay(new BABYLON.Ray(new BABYLON.Vector3(playerMesh.position.x,playerMesh.position.y+4,playerMesh.position.z),new BABYLON.Vector3(0,-1,0),12),m=>terrainM.includes(m));
+    terrainM.forEach((m,i)=>{ m.isPickable=prev[i]; });
+    if(hit&&hit.hit&&hit.pickedPoint){
+      const targetY=hit.pickedPoint.y+0.95;
+      playerMesh.position.y+=(targetY-playerMesh.position.y)*0.3;
+    }
+  }
+
+  // Rotación jugador y cámara
+  if(isoMode){
+    let dx=0,dz=0;
+    if(joyActive&&(mx||mz)){ dx=mx*Math.cos(ISO_ANGLE)+mz*Math.sin(ISO_ANGLE); dz=-mx*Math.sin(ISO_ANGLE)+mz*Math.cos(ISO_ANGLE); }
+    else if(isoMoving&&isoMoveTarget){ dx=isoMoveTarget.x-playerMesh.position.x; dz=isoMoveTarget.z-playerMesh.position.z; }
+    if(Math.abs(dx)>0.01||Math.abs(dz)>0.01){
+      let diff=Math.atan2(dx,dz)-playerMesh.rotation.y;
+      while(diff>Math.PI) diff-=2*Math.PI; while(diff<-Math.PI) diff+=2*Math.PI;
+      playerMesh.rotation.y+=diff*0.22;
+    }
+    const isoH=ISO_HEIGHT_BASE*isoZoom, isoD=ISO_DIST_BASE*isoZoom;
+    cam.position.set(playerMesh.position.x-Math.sin(ISO_ANGLE)*isoD, playerMesh.position.y+isoH, playerMesh.position.z-Math.cos(ISO_ANGLE)*isoD);
+    const cdx=playerMesh.position.x-cam.position.x, cdy=playerMesh.position.y+0.1-cam.position.y, cdz=playerMesh.position.z-cam.position.z;
+    cam.rotation.x=Math.atan2(-cdy,Math.hypot(cdx,cdz)); cam.rotation.y=Math.atan2(cdx,cdz);
+  } else {
+    playerYaw=cam.rotation.y; playerMesh.rotation.y=playerYaw;
+    cam.position.set(playerMesh.position.x-Math.sin(playerYaw)*4.5, playerMesh.position.y+2.5, playerMesh.position.z-Math.cos(playerYaw)*4.5);
+  }
+
+  occFrame++; if(occFrame%4===0) updateOcclusion();
+});
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+engine.runRenderLoop(()=>scene.render());
+window.addEventListener('resize',()=>engine.resize());
+createPlayer();
+loadScene();
+restoreGLBs();
+})();
+</script>
+</body>
+</html>
