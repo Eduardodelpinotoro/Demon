@@ -1135,10 +1135,10 @@
       }, 5000);
 
       /* ===== MOVIMIENTO ===== */
-      const MOVE_SPEED = 0.08, LIMIT = 55;
+      const MOVE_SPEED = 0.11, LIMIT = 55;
       scene.registerBeforeRender(() => {
         if (moveInput.x !== 0 || moveInput.y !== 0) {
-          const speed = (isRunning && !isExhausted) ? MOVE_SPEED * 1.75 : MOVE_SPEED;
+          const speed = (isRunning && !isExhausted) ? MOVE_SPEED * 1.95 : MOVE_SPEED;
           const forward = camera.getDirection(BABYLON.Axis.Z);
           forward.y = 0; forward.normalize();
           const right = BABYLON.Vector3.Cross(BABYLON.Axis.Y, forward).normalize();
