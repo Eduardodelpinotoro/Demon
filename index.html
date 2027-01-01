@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Zombie Survival FPS</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html,body { width:100%; height:100%; overflow:hidden; background:#000; touch-action:none; font-family:monospace; }
+    #renderCanvas { width:100%; height:100%; display:block; outline:none; touch-action:none; }
+
+    /* Joystick izquierdo */
+    #joystickZone {
+      position:fixed; left:30px; bottom:30px; width:130px; height:130px;
+      border-radius:50%; background:rgba(255,255,255,0.08);
+      border:2px solid rgba(255,255,255,0.25); z-index:10; touch-action:none;
+    }
+    #joystickKnob {
+      position:absolute; width:56px; height:56px; border-radius:50%;
+      background:rgba(255,255,255,0.35); border:2px solid rgba(255,255,255,0.6);
+      left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none;
+    }
+
+    /* Botón de disparo */
+    #fireBtn {
+      position:fixed; right:40px; bottom:40px; width:90px; height:90px;
+      border-radius:50%; background:rgba(200,40,40,0.75);
+      border:3px solid rgba(255,100,100,0.9); z-index:10;
+      display:flex; align-items:center; justify-content:center;
+      font-size:34px; color:#fff; user-select:none; touch-action:none;
+    }
+    #fireBtn:active { background:rgba(255,60,60,0.95); }
+
+    /* Botones superiores derecha */
+    #topRightBtns {
+      position:fixed; right:20px; top:20px; z-index:10;
+      display:flex; flex-direction:column; gap:10px;
+    }
+    .smallBtn {
+      width:56px; height:56px; border-radius:12px;
+      background:rgba(0,0,0,0.55); border:1.5px solid rgba(255,255,255,0.3);
+      color:#fff; font-size:12px; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; user-select:none; touch-action:none;
+    }
+    .smallBtn:active { background:rgba(255,255,255,0.2); }
+    .smallBtn .icon { font-size:22px; line-height:1; }
+    .smallBtn .label { font-size:9px; margin-top:2px; opacity:0.85; }
+
+    /* Vida circular + balas */
+    #healthRingWrap {
+      position:fixed; left:20px; top:20px; width:88px; height:88px; z-index:10;
+      pointer-events:none;
+    }
+    #healthRingSvg { width:88px; height:88px; transform:rotate(-90deg); }
+    #healthRingBg { fill:none; stroke:rgba(255,255,255,0.15); stroke-width:7; }
+    #healthRingBar { fill:none; stroke:#e33; stroke-width:7; stroke-linecap:round;
+      transition:stroke-dashoffset 0.2s; }
+    #ammoText {
+      position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+      font-size:20px; font-weight:bold; color:#fff; text-shadow:0 0 6px #000;
+      font-family:monospace; pointer-events:none;
+    }
+
+    /* Linterna */
+    #flashBtn {
+      position:fixed; right:20px; top:150px; width:56px; height:56px;
+      border-radius:50%; background:rgba(0,0,0,0.55);
+      border:1.5px solid rgba(255,255,255,0.3); z-index:10;
+      display:flex; align-items:center; justify-content:center;
+      font-size:24px; color:#ffd; user-select:none; touch-action:none;
+    }
+    #flashBtn.on { background:rgba(255,220,100,0.35); border-color:#ffd966; }
+
+    /* Contador de muertes */
+    #killCount {
+      position:fixed; left:50%; top:16px; transform:translateX(-50%);
+      font-size:18px; color:#fff; text-shadow:0 0 8px #000;
+      font-family:monospace; z-index:10; background:rgba(0,0,0,0.45);
+      padding:4px 14px; border-radius:20px; pointer-events:none;
+    }
+
+    /* Panel inventario */
+    #inventoryPanel {
+      position:fixed; right:16px; top:215px; width:180px;
+      background:rgba(10,10,15,0.92); border:1.5px solid rgba(255,255,255,0.25);
+      border-radius:10px; padding:10px; z-index:20; display:none;
+      color:#eee; font-size:12px;
+    }
+    #inventoryPanel .itemRow {
+      display:flex; justify-content:space-between; align-items:center;
+      padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.1);
+    }
+    #inventoryPanel .itemRow:last-child { border-bottom:none; }
+    #inventoryPanel button {
+      background:#3a6; color:#fff; border:none; border-radius:6px;
+      padding:4px 10px; font-size:11px; cursor:pointer;
+    }
+    #inventoryPanel button:disabled { opacity:0.4; }
+
+    /* Aviso de recarga */
+    #reloadHint {
+      position:fixed; left:50%; bottom:150px; transform:translateX(-50%);
+      color:#ffd966; font-size:14px; text-shadow:0 0 6px #000;
+      z-index:15; display:none; pointer-events:none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+
+  <!-- Vida circular con balas en el centro -->
+  <div id="healthRingWrap">
+    <svg id="healthRingSvg" viewBox="0 0 88 88">
+      <circle id="healthRingBg" cx="44" cy="44" r="36"/>
+      <circle id="healthRingBar" cx="44" cy="44" r="36"
+        stroke-dasharray="226.19" stroke-dashoffset="0"/>
+    </svg>
+    <div id="ammoText">30</div>
+  </div>
+
+  <div id="killCount">Muertes: 0</div>
+
+  <!-- Joystick -->
+  <div id="joystickZone"><div id="joystickKnob"></div></div>
+
+  <!-- Disparo -->
+  <div id="fireBtn">🔫</div>
+
+  <!-- Botones superiores derecha -->
+  <div id="topRightBtns">
+    <div class="smallBtn" id="reloadBtn">
+      <span class="icon">🔄</span><span class="label">RECARGA</span>
+    </div>
+    <div class="smallBtn" id="inventoryBtn">
+      <span class="icon">🎒</span><span class="label">ITEMS</span>
+    </div>
+  </div>
+
+  <!-- Linterna -->
+  <div id="flashBtn">🔦</div>
+
+  <!-- Inventario -->
+  <div id="inventoryPanel">
+    <div style="font-weight:bold; margin-bottom:6px;">Inventario</div>
+    <div class="itemRow">
+      <span>🔫 Munición ×<span id="invAmmo">0</span></span>
+      <button id="useAmmoBtn">USAR</button>
+    </div>
+    <div class="itemRow">
+      <span>🌿 Planta ×<span id="invPlant">0</span></span>
+      <button id="usePlantBtn">USAR</button>
+    </div>
+  </div>
+
+  <div id="reloadHint">Recargando...</div>
+
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+  <script>
+    /* =========================================================
+       ZOMBIE SURVIVAL FPS — Babylon.js
+       ========================================================= */
+
+    const canvas = document.getElementById('renderCanvas');
+    const engine = new BABYLON.Engine(canvas, true, {
+      preserveDrawingBuffer: true,
+      stencil: true
+    });
+    const scene = new BABYLON.Scene(engine);
+    scene.clearColor = new BABYLON.Color4(0.02, 0.02, 0.04, 1);
+
+    /* ---------------- NIEBLA DENSA ---------------- */
+    scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+    scene.fogDensity = 0.025;
+    scene.fogColor = new BABYLON.Color3(0.02, 0.02, 0.03);
+
+    /* ---------------- LUZ AMBIENTAL ---------------- */
+    const ambient = new BABYLON.HemisphericLight(
+      'ambient', new BABYLON.Vector3(0, 1, 0), scene
+    );
+    ambient.intensity = 0.08;
+    ambient.diffuse = new BABYLON.Color3(0.15, 0.15, 0.25);
+    ambient.groundColor = new BABYLON.Color3(0.02, 0.02, 0.02);
+
+    /* ---------------- SUELO ---------------- */
+    const ground = BABYLON.MeshBuilder.CreateGround(
+      'ground', { width: 140, height: 140 }, scene
+    );
+    const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+    groundMat.diffuseColor = new BABYLON.Color3(0.06, 0.06, 0.07);
+    groundMat.specularColor = new BABYLON.Color3(0.02, 0.02, 0.02);
+    ground.material = groundMat;
+
+    /* ---------------- OBSTÁCULOS ---------------- */
+    const obstacleMat = new BABYLON.StandardMaterial('obstacleMat', scene);
+    obstacleMat.diffuseColor = new BABYLON.Color3(0.09, 0.09, 0.11);
+    for (let i = 0; i < 45; i++) {
+      const w = 1 + Math.random() * 3;
+      const h = 1 + Math.random() * 2.5;
+      const d = 1 + Math.random() * 3;
+      const box = BABYLON.MeshBuilder.CreateBox(
+        'obstacle' + i, { width: w, height: h, depth: d }, scene
+      );
+      box.position.x = (Math.random() - 0.5) * 90;
+      box.position.z = (Math.random() - 0.5) * 90;
+      box.position.y = h / 2;
+      box.material = obstacleMat;
+    }
+
+    /* ---------------- CÁMARA FPS ---------------- */
+    const camera = new BABYLON.FreeCamera(
+      'fpsCam', new BABYLON.Vector3(0, 1.7, 0), scene
+    );
+    camera.setTarget(new BABYLON.Vector3(0, 1.7, 1));
+    camera.minZ = 0.1;
+    // No usamos el control nativo de Babylon (lo manejamos con táctil)
+    camera.inputs.clear();
+
+    /* ---------------- LINTERNA ---------------- */
+    const flashlight = new BABYLON.SpotLight(
+      'flashlight',
+      camera.position.clone(),
+      camera.getDirection(BABYLON.Axis.Z),
+      Math.PI / 5, 8, scene
+    );
+    flashlight.intensity = 2.5;
+    flashlight.diffuse = new BABYLON.Color3(1, 0.95, 0.8);
+    flashlight.specular = new BABYLON.Color3(1, 1, 1);
+    flashlight.range = 50;
+
+    let flashOn = true;
+    const flashBtnEl = document.getElementById('flashBtn');
+    flashBtnEl.classList.add('on');
+    flashBtnEl.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      flashOn = !flashOn;
+      flashlight.setEnabled(flashOn);
+      flashBtnEl.classList.toggle('on', flashOn);
+    });
+    flashBtnEl.addEventListener('click', () => {
+      flashOn = !flashOn;
+      flashlight.setEnabled(flashOn);
+      flashBtnEl.classList.toggle('on', flashOn);
+    });
+
+    /* ---------------- LUCES PUNTUALES (zonas iluminadas) ---------------- */
+    const lampPositions = [
+      new BABYLON.Vector3(15, 3, 10),
+      new BABYLON.Vector3(-20, 3, -15),
+      new BABYLON.Vector3(8, 3, -25),
+      new BABYLON.Vector3(-12, 3, 22),
+      new BABYLON.Vector3(28, 3, -5),
+      new BABYLON.Vector3(-28, 3, 5),
+      new BABYLON.Vector3(0, 3, 35),
+      new BABYLON.Vector3(0, 3, -35)
+    ];
+    lampPositions.forEach((pos, i) => {
+      const lamp = new BABYLON.PointLight('lamp' + i, pos, scene);
+      lamp.intensity = 1.2;
+      lamp.diffuse = new BABYLON.Color3(1, 0.7, 0.3);
+      lamp.range = 18;
+
+      const bulb = BABYLON.MeshBuilder.CreateSphere(
+        'bulb' + i, { diameter: 0.3 }, scene
+      );
+      bulb.position = pos;
+      const bm = new BABYLON.StandardMaterial('bulbMat' + i, scene);
+      bm.emissiveColor = new BABYLON.Color3(1, 0.8, 0.4);
+      bulb.material = bm;
+    });
+
+    /* ---------------- ESTADO DEL JUGADOR ---------------- */
+    let playerHealth = 100;
+    const MAX_HEALTH = 100;
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 36;
+
+    let ammo = 30;
+    const MAX_AMMO = 30;
+    let reserveAmmo = 90;
+    let isReloading = false;
+
+    const inventory = { ammo: 0, plant: 0 };
+
+    let killCount = 0;
+
+    /* ---------------- UI: VIDA ---------------- */
+    const healthBarEl = document.getElementById('healthRingBar');
+    const ammoTextEl = document.getElementById('ammoText');
+    const killEl = document.getElementById('killCount');
+    const reloadHintEl = document.getElementById('reloadHint');
+
+    function updateHealthUI() {
+      const offset = RING_CIRCUMFERENCE * (1 - playerHealth / MAX_HEALTH);
+      healthBarEl.style.strokeDashoffset = offset;
+      if (playerHealth > 60) healthBarEl.style.stroke = '#e33';
+      else if (playerHealth > 30) healthBarEl.style.stroke = '#e90';
+      else healthBarEl.style.stroke = '#c00';
+    }
+
+    function updateAmmoUI() {
+      ammoTextEl.textContent = ammo;
+    }
+
+    function updateKillUI() {
+      killEl.textContent = 'Muertes: ' + killCount;
+    }
+
+    function updateInventoryUI() {
+      document.getElementById('invAmmo').textContent = inventory.ammo;
+      document.getElementById('invPlant').textContent = inventory.plant;
+    }
+
+    function damagePlayer(amount) {
+      if (playerHealth <= 0) return;
+      playerHealth = Math.max(0, playerHealth - amount);
+      updateHealthUI();
+      if (playerHealth <= 0) {
+        setTimeout(() => {
+          alert('Has muerto. Zombis eliminados: ' + killCount);
+          location.reload();
+        }, 100);
+      }
+    }
+
+    function healPlayer(amount) {
+      playerHealth = Math.min(MAX_HEALTH, playerHealth + amount);
+      updateHealthUI();
+    }
+
+    updateHealthUI();
+    updateAmmoUI();
+    updateKillUI();
+    updateInventoryUI();
+
+    /* ---------------- DISPARO ---------------- */
+    function fire() {
+      if (isReloading) return;
+      if (ammo <= 0) {
+        // intentar recarga automática si hay reserva
+        if (reserveAmmo > 0) reload();
+        return;
+      }
+      ammo--;
+      updateAmmoUI();
+
+      const origin = camera.position.clone();
+      const direction = camera.getDirection(BABYLON.Axis.Z);
+      const ray = new BABYLON.Ray(origin, direction, 90);
+
+      // Encontrar el zombi más cercano alcanzado
+      let closest = null;
+      let closestDist = Infinity;
+      for (const z of zombies) {
+        if (!z.mesh || z.health <= 0) continue;
+        const pick = ray.intersectsMesh(z.mesh);
+        if (pick.hit) {
+          const d = BABYLON.Vector3.Distance(origin, z.mesh.position);
+          if (d < closestDist) {
+            closestDist = d;
+            closest = z;
+          }
+        }
+      }
+
+      if (closest) {
+        closest.health -= 34;
+        if (closest.health <= 0) {
+          closest.mesh.setEnabled(false);
+          killCount++;
+          updateKillUI();
+          // programar eliminación
+          setTimeout(() => {
+            if (closest.mesh) closest.mesh.dispose();
+          }, 50);
+        }
+      }
+    }
+
+    /* ---------------- RECARGA ---------------- */
+    function reload() {
+      if (isReloading || ammo === MAX_AMMO || reserveAmmo <= 0) return;
+      isReloading = true;
+      reloadHintEl.style.display = 'block';
+      document.getElementById('reloadBtn').style.opacity = '0.5';
+
+      setTimeout(() => {
+        const need = MAX_AMMO - ammo;
+        const take = Math.min(need, reserveAmmo);
+        ammo += take;
+        reserveAmmo -= take;
+        isReloading = false;
+        reloadHintEl.style.display = 'none';
+        document.getElementById('reloadBtn').style.opacity = '1';
+        updateAmmoUI();
+      }, 1200);
+    }
+
+    /* ---------------- BOTONES ---------------- */
+    const fireBtnEl = document.getElementById('fireBtn');
+    fireBtnEl.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      fire();
+    });
+    fireBtnEl.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      fire();
+    });
+
+    document.getElementById('reloadBtn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      reload();
+    });
+    document.getElementById('reloadBtn').addEventListener('click', reload);
+
+    document.getElementById('inventoryBtn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      toggleInventory();
+    });
+    document.getElementById('inventoryBtn').addEventListener('click', toggleInventory);
+
+    function toggleInventory() {
+      const panel = document.getElementById('inventoryPanel');
+      panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+    }
+
+    document.getElementById('useAmmoBtn').addEventListener('click', () => {
+      if (inventory.ammo <= 0) return;
+      const take = Math.min(inventory.ammo, 30);
+      reserveAmmo += take;
+      inventory.ammo -= take;
+      updateInventoryUI();
+    });
+
+    document.getElementById('usePlantBtn').addEventListener('click', () => {
+      if (inventory.plant <= 0 || playerHealth >= MAX_HEALTH) return;
+      inventory.plant--;
+      healPlayer(40);
+      updateInventoryUI();
+    });
+
+    /* ---------------- JOYSTICK IZQUIERDO ---------------- */
+    const joyZone = document.getElementById('joystickZone');
+    const joyKnob = document.getElementById('joystickKnob');
+    let joyActive = false;
+    let joyId = null;
+    let joyStart = { x: 0, y: 0 };
+    let moveInput = { x: 0, y: 0 };
+
+    joyZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      joyActive = true;
+      joyId = t.identifier;
+      const rect = joyZone.getBoundingClientRect();
+      joyStart.x = rect.left + rect.width / 2;
+      joyStart.y = rect.top + rect.height / 2;
+    }, { passive: false });
+
+    joyZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (!joyActive) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier !== joyId) continue;
+        let dx = t.clientX - joyStart.x;
+        let dy = t.clientY - joyStart.y;
+        const maxDist = 45;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > maxDist) {
+          dx = (dx / dist) * maxDist;
+          dy = (dy / dist) * maxDist;
+        }
+        joyKnob.style.left = 'calc(50% + ' + dx + 'px)';
+        joyKnob.style.top = 'calc(50% + ' + dy + 'px)';
+        moveInput.x = dx / maxDist;
+        moveInput.y = dy / maxDist;
+      }
+    }, { passive: false });
+
+    function endJoy(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+          joyActive = false;
+          joyId = null;
+          joyKnob.style.left = '50%';
+          joyKnob.style.top = '50%';
+          moveInput.x = 0;
+          moveInput.y = 0;
+        }
+      }
+    }
+    joyZone.addEventListener('touchend', endJoy);
+    joyZone.addEventListener('touchcancel', endJoy);
+
+    /* ---------------- GIRO DE CÁMARA (mitad derecha del canvas) ---------------- */
+    let lookId = null;
+    let lookLast = { x: 0, y: 0 };
+
+    canvas.addEventListener('touchstart', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.clientX > window.innerWidth / 2 && lookId === null) {
+          lookId = t.identifier;
+          lookLast.x = t.clientX;
+          lookLast.y = t.clientY;
+        }
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== lookId) continue;
+        const dx = t.clientX - lookLast.x;
+        const dy = t.clientY - lookLast.y;
+        lookLast.x = t.clientX;
+        lookLast.y = t.clientY;
+
+        camera.rotation.y += dx * 0.004;
+        camera.rotation.x += dy * 0.004;
+        camera.rotation.x = Math.max(-1.2, Math.min(1.2, camera.rotation.x));
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookId) lookId = null;
+      }
+    });
+    canvas.addEventListener('touchcancel', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookId) lookId = null;
+      }
+    });
+
+    /* ---------------- CARGA DEL MODELO DE ZOMBI ---------------- */
+    let zombieTemplate = null;
+    let fallbackZombieMat = null;
+
+    function createFallbackZombieMat() {
+      if (fallbackZombieMat) return fallbackZombieMat;
+      fallbackZombieMat = new BABYLON.StandardMaterial('fallbackZombieMat', scene);
+      fallbackZombieMat.diffuseColor = new BABYLON.Color3(0.25, 0.45, 0.2);
+      fallbackZombieMat.emissiveColor = new BABYLON.Color3(0.05, 0.15, 0.05);
+      return fallbackZombieMat;
+    }
+
+    BABYLON.SceneLoader.ImportMeshAsync('', 'models/', 'ZombieWalk.glb', scene)
+      .then((result) => {
+        const root = result.meshes[0];
+        root.setEnabled(false);
+        zombieTemplate = root;
+
+        // Guardar y detener animaciones para controlarlas manualmente
+        if (result.animationGroups.length > 0) {
+          result.animationGroups.forEach(ag => {
+            ag.stop();
+            ag.start(true);
+          });
+        }
+        console.log('ZombieWalk.glb cargado correctamente.');
+      })
+      .catch((err) => {
+        console.warn('No se pudo cargar ZombieWalk.glb. Se usarán zombies sustitutos.', err);
+      });
+
+    /* ---------------- GENERACIÓN DE ZOMBIS ---------------- */
+    const zombies = [];
+    const ZOMBIE_HEALTH = 100;
+
+    function createZombieMesh() {
+      if (zombieTemplate) {
+        const z = zombieTemplate.clone('zombie_' + Date.now() + '_' + Math.floor(Math.random()*9999));
+        z.setEnabled(true);
+        return z;
+      } else {
+        // Sustituto si no hay modelo
+        const z = BABYLON.MeshBuilder.CreateBox(
+          'fallbackZombie_' + Date.now(),
+          { width: 0.6, height: 1.8, depth: 0.5 },
+          scene
+        );
+        z.position.y = 0.9;
+        z.material = createFallbackZombieMat();
+        return z;
+      }
+    }
+
+    function spawnZombie() {
+      if (zombies.length >= 18) return;
+
+      const z = createZombieMesh();
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 40 + Math.random() * 15;
+      z.position.x = Math.cos(angle) * radius;
+      z.position.z = Math.sin(angle) * radius;
+      if (!zombieTemplate) {
+        // el fallback tiene su propio y
+      } else {
+        z.position.y = 0;
+      }
+
+      // Mirar hacia el jugador
+      z.lookAt(new BABYLON.Vector3(camera.position.x, z.position.y, camera.position.z));
+
+      zombies.push({
+        mesh: z,
+        speed: 0.03 + Math.random() * 0.015,
+        health: ZOMBIE_HEALTH
+      });
+    }
+
+    // Generación periódica creciente
+    let spawnDelay = 3000;
+    function scheduleNextSpawn() {
+      spawnZombie();
+      spawnDelay = Math.max(1200, spawnDelay - 50);
+      setTimeout(scheduleNextSpawn, spawnDelay);
+    }
+    setTimeout(scheduleNextSpawn, 2500);
+
+    /* ---------------- LÓGICA DE ZOMBIS ---------------- */
+    scene.registerBeforeRender(() => {
+      const dt = engine.getDeltaTime() / 16.67;
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        const z = zombies[i];
+        if (!z.mesh || z.health <= 0) {
+          zombies.splice(i, 1);
+          continue;
+        }
+        const dir = camera.position.subtract(z.mesh.position);
+        dir.y = 0;
+        const dist = dir.length();
+        if (dist > 1.2) {
+          dir.normalize();
+          z.mesh.position.addInPlace(dir.scale(z.speed * dt));
+        } else {
+          damagePlayer(0.3 * dt);
+        }
+        // Mirar al jugador
+        const targetY = z.mesh.position.y;
+        z.mesh.lookAt(new BABYLON.Vector3(camera.position.x, targetY, camera.position.z));
+      }
+    });
+
+    /* ---------------- ÍTEMS DEL MAPA ---------------- */
+    const pickups = [];
+
+    function spawnPickup(type) {
+      const pos = new BABYLON.Vector3(
+        (Math.random() - 0.5) * 90,
+        0.5,
+        (Math.random() - 0.5) * 90
+      );
+      let mesh, color;
+      if (type === 'ammo') {
+        mesh = BABYLON.MeshBuilder.CreateBox('ammo_' + Date.now(), { size: 0.6 }, scene);
+        color = new BABYLON.Color3(1, 0.8, 0.2);
+      } else {
+        mesh = BABYLON.MeshBuilder.CreateSphere('plant_' + Date.now(), { diameter: 0.7 }, scene);
+        color = new BABYLON.Color3(0.2, 0.9, 0.3);
+      }
+      mesh.position = pos;
+
+      const mat = new BABYLON.StandardMaterial('pickMat_' + Date.now(), scene);
+      mat.emissiveColor = color;
+      mat.diffuseColor = color;
+      mesh.material = mat;
+
+      pickups.push({ mesh, type, amount: type === 'ammo' ? 15 : 1 });
+    }
+
+    // Ítems iniciales
+    for (let i = 0; i < 6; i++) spawnPickup('ammo');
+    for (let i = 0; i < 6; i++) spawnPickup('plant');
+
+    // Reposición periódica
+    setInterval(() => {
+      if (pickups.length < 16) {
+        spawnPickup(Math.random() > 0.5 ? 'ammo' : 'plant');
+      }
+    }, 15000);
+
+    // Detección de recogida
+    scene.registerBeforeRender(() => {
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        if (BABYLON.Vector3.Distance(camera.position, p.mesh.position) < 1.8) {
+          if (p.type === 'ammo') {
+            inventory.ammo += p.amount;
+          } else {
+            inventory.plant += 1;
+          }
+          p.mesh.dispose();
+          pickups.splice(i, 1);
+          updateInventoryUI();
+        }
+      }
+    });
+
+    /* ---------------- MOVIMIENTO DEL JUGADOR Y LINTERNA ---------------- */
+    const MOVE_SPEED = 0.08;
+    const LIMIT = 55;
+
+    scene.registerBeforeRender(() => {
+      if (moveInput.x !== 0 || moveInput.y !== 0) {
+        const forward = camera.getDirection(BABYLON.Axis.Z);
+        forward.y = 0;
+        forward.normalize();
+        const right = BABYLON.Vector3.Cross(BABYLON.Axis.Y, forward).normalize();
+
+        camera.position.addInPlace(forward.scale(-moveInput.y * MOVE_SPEED));
+        camera.position.addInPlace(right.scale(moveInput.x * MOVE_SPEED));
+        camera.position.y = 1.7;
+      }
+
+      camera.position.x = Math.max(-LIMIT, Math.min(LIMIT, camera.position.x));
+      camera.position.z = Math.max(-LIMIT, Math.min(LIMIT, camera.position.z));
+
+      if (flashlight.isEnabled()) {
+        flashlight.position.copyFrom(camera.position);
+        flashlight.direction.copyFrom(camera.getDirection(BABYLON.Axis.Z));
+      }
+    });
+
+    /* ---------------- BUCLE PRINCIPAL ---------------- */
+    engine.runRenderLoop(() => scene.render());
+
+    window.addEventListener('resize', () => engine.resize());
+
+    // Evitar menú contextual en móvil
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  </script>
+</body>
+</html>
