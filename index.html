@@ -559,7 +559,7 @@
       updateHealthUI(); updateAmmoUI(); updateInventoryUI();
 
       /* ===== SENSIBILIDAD ===== */
-      const lookSensitivity = 0.025;
+      const lookSensitivity = 0.020;
 
       /* ===== CORRER ===== */
       let stamina = 100;
@@ -1286,7 +1286,7 @@
       }, 5000);
 
       /* ===== MOVIMIENTO ===== */
-      const MOVE_SPEED = 0.15;
+      const MOVE_SPEED = 0.12;
       scene.registerBeforeRender(() => {
         if (moveInput.x !== 0 || moveInput.y !== 0) {
           const speed = (isRunning && !isExhausted) ? MOVE_SPEED * 1.75 : MOVE_SPEED;
