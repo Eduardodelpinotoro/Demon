@@ -399,7 +399,7 @@
         );
         branch.material = deadTreeMat; branch.isPickable = false; branch.parent = parent;
         branch.rotation.z = tiltZ; branch.rotation.y = angleY;
-        const offset = height * 0.38;
+        const offset = height * 0.48;
         branch.position.y = yPos + Math.cos(tiltZ) * offset;
         branch.position.x = -Math.sin(tiltZ) * Math.cos(angleY) * offset;
         branch.position.z = Math.sin(tiltZ) * Math.sin(angleY) * offset;
@@ -466,7 +466,7 @@
         'flashlight', camera.position.clone(),
         camera.getDirection(BABYLON.Axis.Z), Math.PI / 3.5, 60, scene
       );
-      flashlight.intensity = 4.0;
+      flashlight.intensity = 5.0;
       flashlight.diffuse = new BABYLON.Color3(1, 0.95, 0.85);
       flashlight.specular = new BABYLON.Color3(0.3, 0.3, 0.3);
       flashlight.range = 60;
@@ -496,8 +496,8 @@
       const MAX_HEALTH = 100;
       const RING_CIRCUMFERENCE = 2 * Math.PI * 36;
 
-      /* ===== GLOCK 17 ===== */
-      const MAX_AMMO = 17;
+      /* ===== GLOCK 7 ===== */
+      const MAX_AMMO = 7;
       let ammo = MAX_AMMO;
       let reserveAmmo = 68;
       let isReloading = false;
@@ -559,7 +559,7 @@
       updateHealthUI(); updateAmmoUI(); updateInventoryUI();
 
       /* ===== SENSIBILIDAD ===== */
-      const lookSensitivity = 0.015;
+      const lookSensitivity = 0.025;
 
       /* ===== CORRER ===== */
       let stamina = 100;
@@ -633,8 +633,8 @@
       /* ===== ZOMBIS ===== */
       const zombies = [];
       const ZOMBIE_CONFIGS = [
-        { file: 'ZombieWalk.fbx',  health: 100, strength: 0.22, speed: 0.030, headRatio: 0.66, legRatio: 0.34, targetHeight: 1.80, scaleMult: 1.2,  tint: null, knifeHits: 2 },
-        { file: 'ZombieWalk2.fbx', health: 50, strength: 0.10, speed: 0.015, headRatio: 0.68, legRatio: 0.34, targetHeight: 1.43, scaleMult: 2.0, tint: new BABYLON.Color3(0.85, 0.72, 1.15), knifeHits: 3 }
+        { file: 'ZombieWalk.fbx',  health: 100, strength: 0.22, speed: 0.030, headRatio: 0.76, legRatio: 0.34, targetHeight: 1.80, scaleMult: 1.2,  tint: null, knifeHits: 2 },
+        { file: 'ZombieWalk2.fbx', health: 50, strength: 0.10, speed: 0.035, headRatio: 0.68, legRatio: 0.34, targetHeight: 1.43, scaleMult: 1.7, tint: new BABYLON.Color3(0.85, 0.72, 1.15), knifeHits: 3 }
       ];
       const zombieTemplates = [null, null];
       let zombieTemplateReady = false;
@@ -1286,7 +1286,7 @@
       }, 5000);
 
       /* ===== MOVIMIENTO ===== */
-      const MOVE_SPEED = 0.08;
+      const MOVE_SPEED = 0.15;
       scene.registerBeforeRender(() => {
         if (moveInput.x !== 0 || moveInput.y !== 0) {
           const speed = (isRunning && !isExhausted) ? MOVE_SPEED * 1.75 : MOVE_SPEED;
