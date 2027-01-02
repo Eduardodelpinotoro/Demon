@@ -233,7 +233,7 @@
 
       /* ===== MAPA ===== */
       const MAP_HALF = 100;
-      const MOVE_LIMIT = 110;
+      const MOVE_LIMIT = 100;
 
       /* ===== CIELO ===== */
       const skybox = BABYLON.MeshBuilder.CreateBox('skyBox', { size: 600 }, scene);
@@ -244,14 +244,14 @@
 
       /* ===== NIEBLA GENERAL ===== */
       scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-      scene.fogDensity = 0.028;
+      scene.fogDensity = 0.048;
       scene.fogColor = new BABYLON.Color3(0.07, 0.07, 0.11);
 
       /* ===== NEBLINA A RAS DEL SUELO (capa animada) ===== */
       const groundFogTex = (function createFogTexture() {
-        const dt = new BABYLON.DynamicTexture('fogTex', { width: 256, height: 556 }, scene, false);
+        const dt = new BABYLON.DynamicTexture('fogTex', { width: 856, height: 856 }, scene, false);
         const ctx = dt.getContext();
-        ctx.clearRect(0, 0, 256, 256);
+        ctx.clearRect(0, 0, 856, 856);
         // ruido suave para la niebla
         for (let i = 0; i < 2600; i++) {
           const x = Math.random() * 256;
@@ -466,7 +466,7 @@
         'flashlight', camera.position.clone(),
         camera.getDirection(BABYLON.Axis.Z), Math.PI / 3.5, 60, scene
       );
-      flashlight.intensity = 5.0;
+      flashlight.intensity = 6.0;
       flashlight.diffuse = new BABYLON.Color3(1, 0.95, 0.85);
       flashlight.specular = new BABYLON.Color3(0.3, 0.3, 0.3);
       flashlight.range = 60;
