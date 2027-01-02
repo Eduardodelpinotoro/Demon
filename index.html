@@ -232,8 +232,8 @@
       const gameStartTime = Date.now();
 
       /* ===== MAPA ===== */
-      const MAP_HALF = 100;
-      const MOVE_LIMIT = 100;
+      const MAP_HALF = 130;
+      const MOVE_LIMIT = 110;
 
       /* ===== CIELO ===== */
       const skybox = BABYLON.MeshBuilder.CreateBox('skyBox', { size: 600 }, scene);
@@ -249,9 +249,9 @@
 
       /* ===== NEBLINA A RAS DEL SUELO (capa animada) ===== */
       const groundFogTex = (function createFogTexture() {
-        const dt = new BABYLON.DynamicTexture('fogTex', { width: 856, height: 856 }, scene, false);
+        const dt = new BABYLON.DynamicTexture('fogTex', { width: 256, height: 256 }, scene, false);
         const ctx = dt.getContext();
-        ctx.clearRect(0, 0, 856, 856);
+        ctx.clearRect(0, 0, 256, 256);
         // ruido suave para la niebla
         for (let i = 0; i < 2600; i++) {
           const x = Math.random() * 256;
@@ -1286,7 +1286,7 @@
       }, 5000);
 
       /* ===== MOVIMIENTO ===== */
-      const MOVE_SPEED = 0.12;
+      const MOVE_SPEED = 0.09;
       scene.registerBeforeRender(() => {
         if (moveInput.x !== 0 || moveInput.y !== 0) {
           const speed = (isRunning && !isExhausted) ? MOVE_SPEED * 1.75 : MOVE_SPEED;
