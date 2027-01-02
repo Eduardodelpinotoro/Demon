@@ -559,7 +559,7 @@
       updateHealthUI(); updateAmmoUI(); updateInventoryUI();
 
       /* ===== SENSIBILIDAD ===== */
-      const lookSensitivity = 0.012;
+      const lookSensitivity = 0.015;
 
       /* ===== CORRER ===== */
       let stamina = 100;
@@ -633,8 +633,8 @@
       /* ===== ZOMBIS ===== */
       const zombies = [];
       const ZOMBIE_CONFIGS = [
-        { file: 'ZombieWalk.fbx',  health: 100, strength: 0.12, speed: 0.028, headRatio: 0.86, legRatio: 0.34, targetHeight: 1.85, scaleMult: 1.4,  tint: null, knifeHits: 3 },
-        { file: 'ZombieWalk2.fbx', health: 240, strength: 0.28, speed: 0.026, headRatio: 0.88, legRatio: 0.34, targetHeight: 1.38, scaleMult: 3.5, tint: new BABYLON.Color3(0.85, 0.72, 1.15), knifeHits: 5 }
+        { file: 'ZombieWalk.fbx',  health: 200, strength: 0.22, speed: 0.024, headRatio: 0.86, legRatio: 0.34, targetHeight: 1.80, scaleMult: 1.5,  tint: null, knifeHits: 3 },
+        { file: 'ZombieWalk2.fbx', health: 100, strength: 0.10, speed: 0.030, headRatio: 0.88, legRatio: 0.34, targetHeight: 1.43, scaleMult: 3.7, tint: new BABYLON.Color3(0.85, 0.72, 1.15), knifeHits: 5 }
       ];
       const zombieTemplates = [null, null];
       let zombieTemplateReady = false;
