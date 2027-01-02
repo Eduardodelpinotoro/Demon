@@ -60,7 +60,7 @@
     #fireBtnLeft:active { background:rgba(160,160,160,0.5); }
 
     #knifeBtn {
-      position:fixed; left:170px; bottom:30px; width:62px; height:62px;
+      position:fixed; left:170px; bottom:30px; width:102px; height:102px;
       border-radius:50%; background:rgba(120,90,60,0.38);
       border:2px solid rgba(230,200,160,0.55); z-index:10;
       display:flex; align-items:center; justify-content:center;
@@ -244,12 +244,12 @@
 
       /* ===== NIEBLA GENERAL ===== */
       scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-      scene.fogDensity = 0.018;
+      scene.fogDensity = 0.028;
       scene.fogColor = new BABYLON.Color3(0.07, 0.07, 0.11);
 
       /* ===== NEBLINA A RAS DEL SUELO (capa animada) ===== */
       const groundFogTex = (function createFogTexture() {
-        const dt = new BABYLON.DynamicTexture('fogTex', { width: 256, height: 256 }, scene, false);
+        const dt = new BABYLON.DynamicTexture('fogTex', { width: 256, height: 556 }, scene, false);
         const ctx = dt.getContext();
         ctx.clearRect(0, 0, 256, 256);
         // ruido suave para la niebla
@@ -281,7 +281,7 @@
       // Varias capas finas a baja altura
       const groundFogLayers = [];
       for (let i = 0; i < 4; i++) {
-        const layer = BABYLON.MeshBuilder.CreateGround('groundFog_' + i, { width: MAP_HALF * 2, height: MAP_HALF * 2 }, scene);
+        const layer = BABYLON.MeshBuilder.CreateGround('groundFog_' + i, { width: MAP_HALF * 2, height: MAP_HALF * 4 }, scene);
         layer.position.y = 0.08 + i * 0.12;
         layer.material = groundFogMat.clone('groundFogMat_' + i);
         layer.material.alpha = 0.28 - i * 0.03;
